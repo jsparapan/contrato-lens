@@ -2,7 +2,13 @@
 
 Triagem de contratos com IA para escritórios e departamentos jurídicos. Extrai os termos principais, compara com a política de contratação da empresa e mostra, para cada risco, o trecho do contrato que o comprova. O que é incerto vai para uma fila de revisão humana.
 
-![Fila de revisão com o achado, a citação e o texto do contrato lado a lado](docs/tela-revisao.png)
+**1. Escolha o modelo e envie o contrato**
+
+![Tela inicial com a escolha do modelo e o envio do contrato](docs/tela-inicial.png)
+
+**2. Revise o que ficou em dúvida, com o trecho do contrato ao lado**
+
+![Fila de revisão com o achado, a citação e o texto do contrato lado a lado, no modo demonstração](docs/tela-revisao.png)
 
 Um modelo de linguagem lê contratos depressa, mas pode inventar um termo ou errar com confiança. Aqui esses riscos são tratados em código:
 
