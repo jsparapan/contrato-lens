@@ -1,0 +1,216 @@
+"""HTTP API and static UI. There is no authentication: keep it on localhost or behind a proxy."""
+
+from __future__ import annotations
+
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from contrato_lens import adjustment
+from contrato_lens.analysis import labels
+from contrato_lens.analysis.decisions import Decision, DecisionError
+from contrato_lens.analysis.pipeline import analyse, run_sync
+from contrato_lens.analysis.playbook import load_playbook
+from contrato_lens.analysis.report import Report
+from contrato_lens.analysis.schema import (
+    FIELD_LABELS,
+    META_KEYS,
+    VALUE_LABELS,
+    ContractExtraction,
+)
+from contrato_lens.config import DEMO_NOTICE, DISCLAIMER, Settings
+from contrato_lens.contract.document import Document, DocumentError, from_bytes, from_text
+from contrato_lens.errors import AppError, ErrorCategory
+from contrato_lens.llm import LLMClient
+from contrato_lens.llm.demo import refuse_real_contract, sample_catalogue, sample_paths
+from contrato_lens.llm.factory import create_client
+from contrato_lens.sources import pncp
+from contrato_lens.sources.http import Provenance, PublicHttp
+from contrato_lens.store import Store
+
+STATIC_DIR = Path(__file__).parent / "static"
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+_STATUS = {
+    ErrorCategory.TRANSIENT: 503,
+    ErrorCategory.PERMISSION: 503,
+    ErrorCategory.BUSINESS: 422,
+    ErrorCategory.VALIDATION: 502,
+}
+# Source errors caused by what the person typed, not by the source.
+_INPUT_CODES = {"invalid_period", "invalid_control"}
+
+
+class PastedContract(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    text: str
+
+
+class SampleChoice(BaseModel):
+    name: str
+
+
+class PublicContractChoice(BaseModel):
+    control: str
+
+
+def create_app(
+    settings: Settings, client: LLMClient | None = None, public: PublicHttp | None = None
+) -> FastAPI:
+    # Built eagerly so that a missing credential or bad playbook stops the server at startup.
+    llm = client or create_client(settings)
+    playbook = load_playbook(settings.playbook_path)
+    store = Store(settings.store_path)
+    http = public or PublicHttp(settings.cache_dir)
+    app = FastAPI(title="contrato-lens", docs_url=None, redoc_url=None)
+    # Blocks DNS rebinding against a local server that has no login.
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+    _add_error_handlers(app)
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next: Any) -> Any:
+        response = await call_next(request)
+        response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    def view(contract_id: str, document: Document, report: Report) -> dict[str, Any]:
+        return {
+            "id": contract_id,
+            "text": document.text,
+            "report": report.model_dump(mode="json"),
+            "pending": report.pending_targets(),
+            "adjustment": adjustment.suggest(report).model_dump(mode="json"),
+        }
+
+    def analyse_and_store(document: Document, source: Provenance | None = None) -> dict[str, Any]:
+        """The single path every contract takes, whatever its source."""
+        report = run_sync(analyse(document, playbook, settings, simulated=llm.simulated), llm)
+        report.source = source
+        return view(store.add(document, report), document, report)
+
+    @app.get("/api/config")
+    def config() -> dict[str, Any]:
+        return {
+            "simulated": llm.simulated,
+            "notice": DEMO_NOTICE if llm.simulated else None,
+            "disclaimer": DISCLAIMER,
+            "models": settings.models,
+            "playbook": f"{playbook.name} v{playbook.version}",
+            "samples": sample_catalogue(),
+        }
+
+    @app.get("/api/schema")
+    def schema() -> dict[str, Any]:
+        """Types and labels, so that the correction form and the UI never drift from the code."""
+        full = ContractExtraction.model_json_schema()
+        fields = {}
+        for name, label in FIELD_LABELS.items():
+            definition = full["$defs"][full["properties"][name]["$ref"].rsplit("/", 1)[1]]
+            properties = {k: v for k, v in definition["properties"].items() if k not in META_KEYS}
+            fields[name] = {"label": label, "properties": properties}
+        return {
+            "fields": fields,
+            "defs": full["$defs"],
+            "value_labels": VALUE_LABELS,
+            "steps": labels.STEPS,
+            "severities": labels.SEVERITIES,
+            "outcomes": labels.OUTCOMES,
+            "other_failure": labels.OTHER_FAILURE,
+        }
+
+    @app.post("/api/contracts/text", status_code=201)
+    def from_pasted_text(body: PastedContract) -> dict[str, Any]:
+        return analyse_and_store(from_text(body.name, body.text))
+
+    @app.post("/api/contracts/file", status_code=201)
+    def from_upload(file: UploadFile) -> dict[str, Any]:
+        data = file.file.read(MAX_UPLOAD_BYTES + 1)
+        if len(data) > MAX_UPLOAD_BYTES:
+            raise HTTPException(413, "O arquivo passa de 10 MB.")
+        return analyse_and_store(from_bytes(file.filename or "contrato", data))
+
+    @app.post("/api/contracts/sample", status_code=201)
+    def from_sample(body: SampleChoice) -> dict[str, Any]:
+        path = next((p for p in sample_paths() if p.name == body.name), None)
+        if path is None:
+            raise HTTPException(404, "Exemplo inexistente.")
+        return analyse_and_store(from_bytes(path.name, path.read_bytes()))
+
+    @app.post("/api/contracts/pncp", status_code=201)
+    def from_pncp(body: PublicContractChoice) -> dict[str, Any]:
+        if llm.simulated:
+            raise refuse_real_contract()
+        found = pncp.import_contract(http, body.control)
+        return analyse_and_store(found.value, found.provenance)
+
+    @app.get("/api/contracts")
+    def list_contracts() -> list[dict[str, Any]]:
+        return store.list()
+
+    @app.get("/api/contracts/{contract_id}")
+    def get_contract(contract_id: str) -> dict[str, Any]:
+        loaded = store.get(contract_id)
+        if loaded is None:
+            raise HTTPException(404, "Contrato inexistente.")
+        return view(contract_id, *loaded)
+
+    @app.delete("/api/contracts/{contract_id}", status_code=204)
+    def delete_contract(contract_id: str) -> None:
+        if not store.delete(contract_id):
+            raise HTTPException(404, "Contrato inexistente.")
+
+    @app.post("/api/contracts/{contract_id}/decisions")
+    def decide(contract_id: str, decision: Decision) -> dict[str, Any]:
+        if store.decide(contract_id, decision, playbook) is None:
+            raise HTTPException(404, "Contrato inexistente.")
+        return get_contract(contract_id)
+
+    @app.get("/api/calibration")
+    def calibration() -> list[dict[str, Any]]:
+        return store.calibration()
+
+    @app.post("/api/adjustment")
+    def calculate_adjustment(body: adjustment.AdjustmentRequest) -> adjustment.AdjustmentResult:
+        return adjustment.calculate(http, body)
+
+    @app.get("/api/pncp")
+    def search_pncp(first: date, last: date, page: int = 1) -> dict[str, Any]:
+        found = pncp.search(http, first, last, page)
+        return {
+            **found.value.model_dump(mode="json"),
+            "provenance": found.provenance.model_dump(mode="json"),
+        }
+
+    @app.get("/")
+    def index() -> FileResponse:
+        return FileResponse(STATIC_DIR / "index.html")
+
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    return app
+
+
+def _add_error_handlers(app: FastAPI) -> None:
+    """Every failure leaves the API in one shape: category, code, retryable and message."""
+
+    @app.exception_handler(AppError)
+    async def app_error(_: Request, exc: AppError) -> JSONResponse:
+        status = 422 if exc.code in _INPUT_CODES else _STATUS[exc.category]
+        return JSONResponse(exc.to_dict(), status_code=status)
+
+    @app.exception_handler(DocumentError)
+    async def document_error(_: Request, exc: DocumentError) -> JSONResponse:
+        error = AppError(ErrorCategory.VALIDATION, "document", str(exc), is_retryable=False)
+        return JSONResponse(error.to_dict(), status_code=422)
+
+    @app.exception_handler(DecisionError)
+    async def decision_error(_: Request, exc: DecisionError) -> JSONResponse:
+        error = AppError(ErrorCategory.VALIDATION, "decision", exc.message, is_retryable=False)
+        issues = [issue.model_dump() for issue in exc.issues]
+        return JSONResponse({**error.to_dict(), "issues": issues}, status_code=exc.status)

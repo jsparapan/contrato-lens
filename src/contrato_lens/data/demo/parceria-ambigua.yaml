@@ -1,0 +1,51 @@
+# Respostas escritas à mão. Na 1ª leitura a rescisão ignora a cláusula 4, que muda o aviso prévio.
+# O segundo revisor contesta e o campo vai para uma pessoa.
+about:
+  title: Parceria com cláusulas em conflito
+  summary: Falta um anexo e dois prazos de rescisão se contradizem. O segundo revisor contesta.
+extraction:
+  parties:
+    evidence:
+      - Estúdio Girassol Inventado Ltda., CNPJ 77.777.777/0001-77, na qualidade de licenciante
+      - Loja Horizonte de Faz de Conta Ltda., CNPJ 88.888.888/0001-88, como revendedora.
+    items:
+      - {name: Estúdio Girassol Inventado Ltda., role: other, role_detail: Licenciante, tax_id: 77.777.777/0001-77}
+      - {name: Loja Horizonte de Faz de Conta Ltda., role: other, role_detail: Revendedora, tax_id: 88.888.888/0001-88}
+  term: absent
+  price:
+    status: unclear
+    evidence: ["A revendedora reterá 25% (vinte e cinco por cento) de cada venda. Os preços constam do Anexo I."]
+    unclear_reason: Os preços estão no Anexo I, que não acompanha o contrato.
+    confidence: 0.6
+  adjustment:
+    evidence: ["Os preços poderão ser atualizados pelo Índice Setorial Boreal, quando as partes julgarem oportuno."]
+    index: other
+    index_detail: Índice Setorial Boreal
+    confidence: 0.75
+  termination:
+    evidence: ["O acordo pode ser encerrado por qualquer parte, com aviso de 30 (trinta) dias."]
+    convenience: both
+    notice_days: 30
+    confidence: 0.92
+  penalty: absent
+  jurisdiction: absent
+  data_protection:
+    evidence: [comunicarão incidentes em prazo razoável.]
+    roles_defined: "no"
+    confidence: 0.8
+
+analysis:
+  - rule_id: RENOVACAO-SILENCIOSA
+    verdict: not_addressed
+    explanation: O contrato não trata de renovação.
+  - rule_id: DADOS-FINALIDADE
+    verdict: unclear
+    evidence: [As partes observarão as boas práticas de proteção de dados pessoais]
+    explanation: Boas práticas é expressão genérica e não limita a finalidade.
+    confidence: 0.6
+
+review:
+  "field:termination":
+    verdict: disputed
+    reason: A cláusula 4 exige aviso de 120 dias quando a iniciativa é da revendedora.
+    evidence: ["O encerramento por iniciativa da revendedora exige aviso de 120 (cento e vinte) dias."]

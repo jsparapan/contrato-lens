@@ -1,0 +1,55 @@
+# Respostas escritas à mão. As parcelas (24 x 8.500 = 204.000) não fecham com o total do próprio
+# contrato (200.000). A 2ª tentativa repete os valores literais, e o caso vira achado e revisão humana.
+about:
+  title: Locação de galpão
+  summary: O total do contrato não bate com as parcelas. A inconsistência vira achado.
+extraction:
+  parties:
+    evidence:
+      - "LOCADORA: Imobiliária Lua de Teste Ltda., CNPJ 33.333.333/0001-33."
+      - "LOCATÁRIA: Transportes Vaga-Lume Imaginário Ltda., CNPJ 44.444.444/0001-44."
+    items:
+      - {name: Imobiliária Lua de Teste Ltda., role: landlord, role_detail: null, tax_id: 33.333.333/0001-33}
+      - {name: Transportes Vaga-Lume Imaginário Ltda., role: tenant, role_detail: null, tax_id: 44.444.444/0001-44}
+  term:
+    evidence:
+      - pelo prazo de 24 (vinte e quatro) meses, com início em 1º de fevereiro de 2025.
+      - A renovação da locação dependerá de termo aditivo assinado pelas partes.
+    start_date: "2025-02-01"
+    duration_months: 24
+    auto_renewal: "no"
+  price:
+    evidence:
+      - O aluguel global é de R$ 200.000,00, dividido em 24 (vinte e quatro) parcelas mensais de R$ 8.500,00.
+    currency: BRL
+    total_amount: 200000
+    installments:
+      - {description: Aluguel mensal, quantity: 24, unit_amount: 8500}
+  adjustment:
+    evidence: [O aluguel será reajustado a cada 6 (seis) meses pelo IGP-M.]
+    index: IGP-M
+    periodicity_months: 6
+  termination:
+    evidence: [A LOCATÁRIA poderá devolver o imóvel antes do prazo mediante aviso de 30 (trinta) dias.]
+    convenience: customer_only
+    notice_days: 30
+    confidence: 0.82
+  penalty:
+    evidence: [a LOCATÁRIA pagará multa equivalente a 3 (três) aluguéis]
+    base: other
+    base_detail: 3 aluguéis, reduzidos proporcionalmente ao tempo cumprido
+    confidence: 0.9
+  jurisdiction:
+    evidence: [As partes elegem o foro de Porto Hipotético para dirimir dúvidas deste contrato.]
+    forum: court
+    city: Porto Hipotético
+  data_protection: absent
+
+analysis:
+  - rule_id: RENOVACAO-SILENCIOSA
+    verdict: compliant
+    evidence: [A renovação da locação dependerá de termo aditivo assinado pelas partes.]
+    explanation: A renovação exige termo aditivo.
+  - rule_id: DADOS-FINALIDADE
+    verdict: not_addressed
+    explanation: O contrato não menciona dados pessoais.

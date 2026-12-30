@@ -1,0 +1,107 @@
+# contrato-lens
+
+Triagem de contratos com IA para escritórios e departamentos jurídicos. Extrai os termos principais, compara com a política de contratação da empresa e mostra, para cada risco, o trecho do contrato que o comprova. O que é incerto vai para uma fila de revisão humana.
+
+![Fila de revisão com o achado, a citação e o texto do contrato lado a lado](docs/tela-revisao.png)
+
+Um modelo de linguagem lê contratos depressa, mas pode inventar um termo ou errar com confiança. Aqui esses riscos são tratados em código:
+
+- **Citação conferida.** Um achado só entra no relatório se o trecho existir no contrato ou se a ausência da cláusula estiver registrada.
+- **Segundo revisor independente.** Outro modelo, que pode ser de outro fornecedor, contesta as conclusões sem ver o raciocínio do primeiro. Ele nunca altera um valor.
+- **Decisão humana.** Dúvidas, contestações e uma amostra do que foi aceito vão para uma pessoa.
+
+## Demonstração
+
+Requer [uv](https://docs.astral.sh/uv/). Não precisa de chave e não tem custo.
+
+```bash
+uv sync
+uv run contrato-lens web --demo
+```
+
+Abra http://127.0.0.1:8101 e escolha um exemplo. As respostas do modelo são simuladas para quatro contratos fictícios; validação, política e fila de revisão são o código real.
+
+## Com o seu modelo
+
+O modelo é indicado como `FORNECEDOR/MODELO`. Nenhum fornecedor é padrão.
+
+| Fornecedor | Chave |
+|---|---|
+| `openai` | `OPENAI_API_KEY` |
+| `google` | `GEMINI_API_KEY` |
+| `anthropic` | `ANTHROPIC_API_KEY`, com `uv sync --extra anthropic` |
+| `ollama` | nenhuma, roda na sua máquina |
+| `custom` | qualquer servidor compatível com Chat Completions, por `CONTRATO_LENS_BASE_URL` |
+
+```bash
+uv run contrato-lens analisar contrato.pdf --modelo openai/NOME-DO-MODELO
+uv run contrato-lens web --modelo ollama/NOME-DO-MODELO
+uv run contrato-lens analisar contrato.pdf --modelo openai/UM-MODELO --revisor google/OUTRO-MODELO
+```
+
+Fornecedores pagos cobram por uso, e cada contrato exige ao menos três chamadas. Antes de enviar o texto, o programa mostra quais modelos vão recebê-lo. Chaves em arquivo e demais opções estão em [Configuração](docs/configuracao.md).
+
+## Comandos
+
+| Comando | O que faz |
+|---|---|
+| `web` | Abre a interface |
+| `analisar [arquivo]` | Analisa um PDF com texto, `.md` ou `.txt`. Com `--reajuste`, calcula o reajuste do contrato |
+| `analisar --pncp CONTROLE` | Baixa e analisa um contrato público |
+| `lote [pasta]` | Analisa uma pasta inteira |
+| `pncp --desde DATA` | Lista contratos públicos publicados no período |
+| `reajuste INDICE VALOR INICIO FIM` | Calcula um reajuste avulso |
+
+Os contratos públicos vêm do Portal Nacional de Contratações Públicas e os índices (IPCA, IGP-M e INPC), do Banco Central. A internet só é consultada quando você pede uma dessas ações.
+
+## Como funciona
+
+```mermaid
+flowchart LR
+    A[Contrato] --> B[Extração]
+    B --> C{Validação<br>em código}
+    C -- erro corrigível --> B
+    C --> D[Regras da<br>política]
+    D --> E[Segundo<br>revisor]
+    E --> F{Dúvida?}
+    F -- não --> G[Relatório]
+    F -- sim --> H[Fila humana]
+    H --> G
+```
+
+Quando a validação encontra um erro, o modelo recebe só os erros, no máximo três respostas ao todo. Informação ausente não gera nova tentativa, porque insistir pressiona o modelo a inventar. Limites e listas da política são comparados em código; só vai ao modelo a regra que exige leitura. Detalhes em [Arquitetura](docs/arquitetura.md) e na [decisão sobre evidência](docs/adr-0001-evidencia-verificada.md).
+
+## Resultados
+
+**Com um modelo real.** Uma rodada com `anthropic/claude-haiku-5-5` nos dois papéis, em 30/12/2026, sobre 26 contratos sintéticos com oito campos cada:
+
+| Medida | Resultado |
+|---|---|
+| Campos corretos | 203 de 208 |
+| Cláusulas inventadas ou omitidas | 0 |
+| Campos aceitos sem revisão humana | 164 de 208 |
+| **Erros entre os aceitos sem revisão** | **1 de 164** |
+| Regras que exigem leitura, avaliadas corretamente | 49 de 52 |
+
+Quatro dos cinco erros foram para a fila de revisão. Os contratos são curtos e foram escritos por quem fez o programa, e houve uma só rodada: o resultado não prevê o desempenho em contratos reais nem com outro modelo.
+
+**Só o código.** Os mesmos contratos, com erros plantados nas respostas:
+
+| Verificação | Resultado |
+|---|---|
+| Respostas corretas aceitas sem alarme falso | 26 de 26 |
+| Citação parafraseada detectada | 200 de 200 |
+| Número ausente da citação detectado | 145 de 145 |
+| Trecho verdadeiro mal interpretado detectado | **0 de 74** |
+| Tentativa de manipulação do software detectada | 2 de 3 |
+
+A linha com zero é a razão do segundo revisor e da fila humana: código não percebe quando um trecho real foi mal lido. Para medir o seu modelo, veja [Avaliação](docs/avaliacao.md).
+
+## Limites
+
+- Não substitui um advogado nem presta consultoria jurídica.
+- PDF digitalizado precisa de OCR antes.
+- Cobre oito temas: partes, vigência, valor, reajuste, rescisão, multa, foro e proteção de dados.
+- O texto do contrato é enviado ao fornecedor de cada modelo escolhido. Só fica na sua máquina com modelos locais do `ollama` nos dois papéis. Não há login. Leia [Dados e segurança](docs/dados-e-seguranca.md) antes de usar contratos reais.
+
+Contratos, empresas e política deste repositório são fictícios. Licença [MIT](LICENSE).

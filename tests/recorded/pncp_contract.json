@@ -1,0 +1,73 @@
+{
+ "source": "PNCP, contrato",
+ "url": "https://pncp.gov.br/api/pncp/v1/orgaos/99999999000199/contratos/2025/1",
+ "captured_at": "2026-12-30",
+ "note": "Só o primeiro item. Nomes, CNPJ, textos e valores trocados por marcadores.",
+ "body": {
+  "sequencialContrato": 1,
+  "orgaoEntidade": {
+   "cnpj": "99999999000199",
+   "esferaId": "REMOVIDO",
+   "poderId": "REMOVIDO",
+   "razaoSocial": "ÓRGÃO REMOVIDO"
+  },
+  "unidadeOrgao": {
+   "codigoIbge": "REMOVIDO",
+   "codigoUnidade": "REMOVIDO",
+   "municipioNome": "REMOVIDO",
+   "nomeUnidade": "REMOVIDO",
+   "ufNome": "REMOVIDO",
+   "ufSigla": "PA"
+  },
+  "orgaoSubRogado": null,
+  "unidadeSubRogada": null,
+  "tipoParteEnvolvida": null,
+  "orgaoParteEnvolvida": null,
+  "unidadeOrgaoParteEnvolvida": null,
+  "tipoContrato": {
+   "id": 1,
+   "nome": "REMOVIDO",
+   "descricao": "REMOVIDO",
+   "statusAtivo": true
+  },
+  "numeroContratoEmpenho": "REMOVIDO",
+  "anoContrato": 2025,
+  "processo": "REMOVIDO",
+  "categoriaProcesso": {
+   "id": 8,
+   "nome": "REMOVIDO"
+  },
+  "receita": true,
+  "tipoPessoa": "PJ",
+  "niFornecedor": "88888888000188",
+  "nomeRazaoSocialFornecedor": "FORNECEDOR REMOVIDO",
+  "codigoPaisFornecedor": "REMOVIDO",
+  "tipoPessoaSubContratada": null,
+  "niFornecedorSubContratado": null,
+  "nomeFornecedorSubContratado": null,
+  "codigoPaisFornecedorSubContratado": null,
+  "objetoContrato": "Objeto removido. Contato: pessoa@exemplo.test",
+  "informacaoComplementar": "REMOVIDO",
+  "frutoAdesao": null,
+  "temRemanejamento": null,
+  "valorInicial": 1.0,
+  "numeroParcelas": 12,
+  "valorParcela": 1.0,
+  "valorGlobal": 24000.0,
+  "valorAcumulado": 1.0,
+  "dataAssinatura": "2025-01-13",
+  "dataVigenciaInicio": "2025-01-13",
+  "dataVigenciaFim": "2025-12-31",
+  "dataPublicacaoPncp": "2025-03-10T00:14:32",
+  "dataAtualizacao": "2025-03-10T00:14:32",
+  "dataAtualizacaoGlobal": "2025-03-10T00:14:32",
+  "usuarioNome": "USUARIO REMOVIDO",
+  "identificadorCipi": null,
+  "urlCipi": null,
+  "emendaParlamentar": null,
+  "numeroControlePNCP": "99999999000199-2-000001/2025",
+  "numeroControlePncpCompra": "REMOVIDO",
+  "numeroControlePncpAta": null,
+  "numeroRetificacao": 0
+ }
+}

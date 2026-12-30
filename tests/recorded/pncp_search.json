@@ -1,0 +1,76 @@
+{
+ "source": "PNCP, API de consulta",
+ "url": "https://pncp.gov.br/api/consulta/v1/contratos?dataInicial=20250310&dataFinal=20250310&pagina=1&tamanhoPagina=10",
+ "captured_at": "2026-12-30",
+ "note": "Só o primeiro item. Nomes, CNPJ, textos e valores trocados por marcadores.",
+ "body": {
+  "data": [
+   {
+    "sequencialContrato": 13,
+    "orgaoEntidade": {
+     "cnpj": "99999999000199",
+     "esferaId": "REMOVIDO",
+     "poderId": "REMOVIDO",
+     "razaoSocial": "ÓRGÃO REMOVIDO"
+    },
+    "unidadeOrgao": {
+     "codigoIbge": "REMOVIDO",
+     "codigoUnidade": "REMOVIDO",
+     "municipioNome": "REMOVIDO",
+     "nomeUnidade": "REMOVIDO",
+     "ufNome": "REMOVIDO",
+     "ufSigla": "PB"
+    },
+    "orgaoSubRogado": null,
+    "unidadeSubRogada": null,
+    "tipoContrato": {
+     "id": 1,
+     "nome": "REMOVIDO"
+    },
+    "numeroContratoEmpenho": "REMOVIDO",
+    "anoContrato": 2025,
+    "processo": "REMOVIDO",
+    "categoriaProcesso": {
+     "id": 8,
+     "nome": "REMOVIDO"
+    },
+    "receita": false,
+    "tipoPessoa": "PJ",
+    "niFornecedor": "88888888000188",
+    "nomeRazaoSocialFornecedor": "FORNECEDOR REMOVIDO",
+    "codigoPaisFornecedor": "REMOVIDO",
+    "tipoPessoaSubContratada": null,
+    "niFornecedorSubContratado": null,
+    "nomeFornecedorSubContratado": null,
+    "objetoContrato": "Objeto removido. Contato: pessoa@exemplo.test",
+    "informacaoComplementar": "REMOVIDO",
+    "frutoAdesao": null,
+    "temRemanejamento": null,
+    "valorInicial": 1.0,
+    "numeroParcelas": 1,
+    "valorParcela": 1.0,
+    "valorGlobal": 24000.0,
+    "valorAcumulado": null,
+    "dataAssinatura": "2025-02-24",
+    "dataVigenciaInicio": "2025-02-24",
+    "dataVigenciaFim": "2026-02-24",
+    "dataPublicacaoPncp": "2025-03-10T00:07:51",
+    "dataAtualizacao": "2025-03-10T00:08:00",
+    "dataAtualizacaoGlobal": "2025-03-10T00:08:00",
+    "usuarioNome": "USUARIO REMOVIDO",
+    "identificadorCipi": null,
+    "urlCipi": null,
+    "emendaParlamentar": null,
+    "numeroControlePNCP": "99999999000199-2-000001/2025",
+    "numeroControlePncpCompra": "REMOVIDO",
+    "numeroControlePncpAta": null,
+    "numeroRetificacao": 0
+   }
+  ],
+  "empty": false,
+  "numeroPagina": 1,
+  "paginasRestantes": 513,
+  "totalPaginas": 514,
+  "totalRegistros": 5133
+ }
+}

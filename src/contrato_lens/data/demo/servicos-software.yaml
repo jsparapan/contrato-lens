@@ -1,0 +1,80 @@
+# Respostas escritas à mão. Erros plantados na 1ª tentativa: citação parafraseada na multa e uma
+# parcela esquecida no preço. O validador aponta os dois e a 2ª tentativa corrige.
+about:
+  title: Serviços de software
+  summary: O modelo erra uma citação e esquece uma parcela. A validação recusa e a segunda resposta corrige.
+extraction:
+  parties:
+    evidence:
+      - "CONTRATANTE: Padaria Estrela-Teste Ltda., CNPJ 11.111.111/0001-11."
+      - "CONTRATADA: Nuvem de Papel Sistemas Fictícios S.A., CNPJ 22.222.222/0001-22."
+    items:
+      - {name: Padaria Estrela-Teste Ltda., role: customer, role_detail: null, tax_id: 11.111.111/0001-11}
+      - {name: Nuvem de Papel Sistemas Fictícios S.A., role: supplier, role_detail: null, tax_id: 22.222.222/0001-22}
+  term:
+    evidence:
+      - O contrato vigorará por 12 (doze) meses, de 01/03/2025 a 28/02/2026.
+      - o contrato será renovado automaticamente por períodos iguais e sucessivos.
+    start_date: "2025-03-01"
+    end_date: "2026-02-28"
+    duration_months: 12
+    auto_renewal: "yes"
+  price:
+    evidence:
+      - O preço total é de R$ 126.000,00 (cento e vinte e seis mil reais)
+      - implantação em parcela única de R$ 6.000,00 e 12 (doze) mensalidades de R$ 10.000,00.
+    currency: BRL
+    total_amount: 126000
+    installments:
+      - {description: Mensalidade, quantity: 12, unit_amount: 10000}
+  adjustment:
+    evidence: [O preço será reajustado anualmente pela variação do IPCA.]
+    index: IPCA
+    periodicity_months: 12
+  termination:
+    evidence:
+      - Qualquer das partes poderá rescindir este contrato, sem justa causa, mediante aviso escrito com antecedência mínima de 90 (noventa) dias.
+    convenience: both
+    notice_days: 90
+  penalty:
+    evidence: [multa rescisória de 30% sobre o valor total do contrato]
+    percent: 30
+    base: total_value
+  jurisdiction:
+    evidence: ["Fica eleito o foro da comarca de Vila Boreal, Estado de Exemplo"]
+    forum: court
+    city: Vila Boreal
+    state: Estado de Exemplo
+  data_protection:
+    evidence:
+      - a CONTRATANTE atua como controladora e a CONTRATADA como operadora.
+      - A CONTRATADA comunicará incidentes de segurança à CONTRATANTE em até 24 (vinte e quatro) horas.
+    roles_defined: "yes"
+    incident_notice_hours: 24
+
+extraction_retries:
+  - penalty:
+      evidence:
+        - pagará à outra multa de 30% (trinta por cento) sobre o valor total do contrato.
+      percent: 30
+      base: total_value
+    price:
+      evidence:
+        - O preço total é de R$ 126.000,00 (cento e vinte e seis mil reais)
+        - implantação em parcela única de R$ 6.000,00 e 12 (doze) mensalidades de R$ 10.000,00.
+      currency: BRL
+      total_amount: 126000
+      installments:
+        - {description: Implantação, quantity: 1, unit_amount: 6000}
+        - {description: Mensalidade, quantity: 12, unit_amount: 10000}
+
+analysis:
+  - rule_id: RENOVACAO-SILENCIOSA
+    verdict: deviation
+    evidence:
+      - Não havendo manifestação contrária até o último dia do prazo, o contrato será renovado automaticamente
+    explanation: O silêncio das partes basta para renovar o contrato.
+  - rule_id: DADOS-FINALIDADE
+    verdict: compliant
+    evidence: [A CONTRATADA tratará os dados pessoais somente para executar este contrato]
+    explanation: O tratamento está limitado à execução do contrato.

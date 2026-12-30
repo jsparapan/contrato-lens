@@ -1,0 +1,19 @@
+{
+ "source": "PNCP, documentos do contrato",
+ "url": "https://pncp.gov.br/api/pncp/v1/orgaos/99999999000199/contratos/2025/1/arquivos",
+ "captured_at": "2026-12-30",
+ "note": "Só o primeiro item. Nomes, CNPJ, textos e valores trocados por marcadores.",
+ "body": [
+  {
+   "uri": "REMOVIDO",
+   "anoCompra": 2025,
+   "cnpj": "99999999000199",
+   "dataPublicacaoPncp": "2025-03-10T00:14:32",
+   "sequencialCompra": 1,
+   "sequencialDocumento": 1,
+   "tipoDocumentoNome": "Contrato",
+   "titulo": "REMOVIDO",
+   "url": "REMOVIDO"
+  }
+ ]
+}

@@ -1,0 +1,49 @@
+[project]
+name = "contrato-lens"
+version = "0.1.0"
+description = "Triagem de contratos com IA: extração com evidência, política e revisão humana"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.170.3",
+    "httpx2==2.18.4",
+    "pydantic>=2.14.4",
+    "pypdf>=7.4.2",
+    "python-multipart>=0.0.37",
+    "pyyaml>=6.0.5",
+    "uvicorn>=0.58.0",
+]
+
+[project.optional-dependencies]
+anthropic = ["anthropic>=1,<2"]
+
+[project.scripts]
+contrato-lens = "contrato_lens.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.16,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "anthropic>=1,<2",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-m 'not network'"
+markers = ["network: calls the real public sources; run with -m network"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+# Prompts and prose are wrapped by hand; accented text trips the ambiguity rules.
+ignore = ["E501", "RUF001", "RUF002", "RUF003"]

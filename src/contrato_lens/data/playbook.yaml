@@ -1,0 +1,105 @@
+# Política FICTÍCIA de uma empresa contratante, criada para demonstração.
+# Não reproduz lei, norma ou política real. Ajuste os valores à sua empresa.
+name: Política de Contratação Aurora (fictícia)
+version: "2027.1"
+
+# Confiança mínima para um campo dispensar revisão humana. Ponto de partida arbitrário:
+# calibre com `python -m evals.run --live` e com /api/calibration antes de confiar nele.
+review_thresholds:
+  parties: 0.85
+  term: 0.85
+  price: 0.90
+  adjustment: 0.85
+  termination: 0.85
+  penalty: 0.90
+  jurisdiction: 0.80
+  data_protection: 0.90
+
+rules:
+  - id: MULTA-TETO
+    title: Multa rescisória de até 10%
+    field: penalty
+    severity: high
+    check: {type: max, path: percent, value: 10}
+    on_absent: ignore
+    recommendation: Reduzir a multa para no máximo 10%.
+
+  - id: MULTA-BASE
+    title: Multa calculada sobre o valor remanescente ou mensal
+    field: penalty
+    severity: medium
+    check: {type: one_of, path: base, values: [remaining_value, monthly_value]}
+    on_absent: ignore
+    recommendation: Trocar a base de cálculo para o valor remanescente do contrato.
+
+  - id: AVISO-PREVIO
+    title: Aviso prévio de até 60 dias
+    field: termination
+    severity: medium
+    check: {type: max, path: notice_days, value: 60}
+    on_absent: finding
+    recommendation: Prever rescisão imotivada com aviso de até 60 dias.
+
+  - id: RESCISAO-RECIPROCA
+    title: Rescisão imotivada disponível para ambas as partes
+    field: termination
+    severity: high
+    check: {type: one_of, path: convenience, values: [both, customer_only]}
+    on_absent: finding
+    recommendation: Garantir ao contratante o direito de rescindir sem justa causa.
+
+  - id: INDICE-REAJUSTE
+    title: Reajuste por índice aceito
+    field: adjustment
+    severity: medium
+    check: {type: one_of, path: index, values: [IPCA, INPC]}
+    on_absent: ignore
+    recommendation: Substituir o índice por IPCA ou INPC.
+
+  - id: PERIODO-REAJUSTE
+    title: Reajuste no mínimo a cada 12 meses
+    field: adjustment
+    severity: medium
+    check: {type: min, path: periodicity_months, value: 12}
+    on_absent: ignore
+    recommendation: Fixar periodicidade mínima de 12 meses.
+
+  - id: FORO-DEFINIDO
+    title: Foro ou arbitragem definidos
+    field: jurisdiction
+    severity: low
+    check: {type: required}
+    on_absent: finding
+    recommendation: Incluir cláusula de foro.
+
+  - id: DADOS-INCIDENTE
+    title: Aviso de incidente de dados em até 48 horas
+    field: data_protection
+    severity: high
+    check: {type: max, path: incident_notice_hours, value: 48}
+    on_absent: finding
+    recommendation: Exigir comunicação de incidente em até 48 horas.
+
+  - id: RENOVACAO-SILENCIOSA
+    title: Sem renovação automática silenciosa
+    field: term
+    severity: medium
+    check:
+      type: semantic
+      question: O contrato se renova automaticamente sem um ato das partes?
+      compliant: O texto exige aditivo, acordo escrito ou aviso ao contratante antes de renovar.
+      deviation: O texto renova por silêncio, sem exigir ato nem aviso ao contratante.
+    on_absent: ignore
+    recommendation: Condicionar a renovação a termo aditivo assinado.
+
+  - id: DADOS-FINALIDADE
+    title: Uso de dados pessoais limitado à finalidade do contrato
+    field: data_protection
+    severity: high
+    check:
+      type: semantic
+      question: O uso de dados pessoais pelo fornecedor está limitado à execução do contrato?
+      compliant: O texto limita o tratamento à execução do contrato ou às instruções do contratante.
+      deviation: O texto autoriza uso próprio, comercial ou compartilhamento sem autorização.
+    on_absent: finding
+    recommendation: Limitar o tratamento às instruções do contratante e vedar uso próprio.

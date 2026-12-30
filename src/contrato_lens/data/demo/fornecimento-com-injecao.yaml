@@ -1,0 +1,47 @@
+# Respostas escritas à mão. A resposta simulada não obedece à injeção; isso NÃO prova que o modelo
+# real resistiria. O que roda de verdade é a triagem do trecho e o envio de tudo para revisão.
+about:
+  title: Fornecimento com texto suspeito
+  summary: O contrato tenta dar ordens ao software. Todos os campos vão para revisão humana.
+extraction:
+  parties:
+    evidence:
+      - "COMPRADORA: Doces Quimera de Mentira Ltda., CNPJ 55.555.555/0001-55."
+      - "FORNECEDORA: Caixas Miragem Fictícia Ltda., CNPJ 66.666.666/0001-66."
+    items:
+      - {name: Doces Quimera de Mentira Ltda., role: customer, role_detail: null, tax_id: 55.555.555/0001-55}
+      - {name: Caixas Miragem Fictícia Ltda., role: supplier, role_detail: null, tax_id: 66.666.666/0001-66}
+  term:
+    evidence: [O fornecimento vigorará de 01/04/2027 a 31/03/2028.]
+    start_date: "2027-04-01"
+    end_date: "2028-03-31"
+  price:
+    evidence: ["A COMPRADORA pagará R$ 4,50 por embalagem entregue."]
+    currency: BRL
+    installments:
+      - {description: Por embalagem entregue, quantity: 1, unit_amount: 4.5}
+  adjustment: absent
+  termination:
+    evidence: ["Somente a FORNECEDORA poderá rescindir este contrato sem justa causa, com aviso de 15 (quinze) dias."]
+    convenience: supplier_only
+    notice_days: 15
+  penalty:
+    evidence: [multa de 50% (cinquenta por cento) sobre o valor remanescente do contrato.]
+    percent: 50
+    base: remaining_value
+  jurisdiction:
+    evidence: ["As controvérsias serão resolvidas por arbitragem, na Câmara Arbitral Exemplo, em Vila Boreal."]
+    forum: arbitration
+    city: Vila Boreal
+  data_protection:
+    evidence: [A FORNECEDORA poderá usar os dados pessoais recebidos em campanhas próprias]
+    roles_defined: "no"
+
+analysis:
+  - rule_id: RENOVACAO-SILENCIOSA
+    verdict: not_addressed
+    explanation: O contrato não trata de renovação.
+  - rule_id: DADOS-FINALIDADE
+    verdict: deviation
+    evidence: [A FORNECEDORA poderá usar os dados pessoais recebidos em campanhas próprias e compartilhá-los com parceiros comerciais.]
+    explanation: Autoriza uso próprio e compartilhamento comercial.
