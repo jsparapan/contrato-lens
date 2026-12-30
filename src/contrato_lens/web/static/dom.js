@@ -32,10 +32,10 @@ export async function api(path, options) {
   return body;
 }
 
-export const post = (path, body) =>
+export const post = (path, body, headers = {}) =>
   api(path, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
 
@@ -49,6 +49,22 @@ export const reais = (value) => `R$ ${number(value, 2)}`;
 export const plural = (count, one, many) =>
   `${count.toLocaleString("pt-BR")} ${count === 1 ? one : many}`;
 export const oneLine = (text) => text.replace(/\s+/g, " ");
+
+/** Sign of ongoing work, with elapsed time. Only the text is announced to screen readers. */
+export function waiting(text) {
+  const status = el("strong", { role: "status" }, text);
+  const clock = el("span", { class: "meta" }, "0 s");
+  const started = Date.now();
+  const timer = setInterval(() => {
+    const seconds = Math.floor((Date.now() - started) / 1000);
+    clock.textContent = seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
+  }, 1000);
+  return {
+    node: el("div", { class: "waiting" }, el("span", { class: "spinner", "aria-hidden": "true" }), status, clock),
+    say: (next) => { if (status.textContent !== next) status.textContent = next; },
+    stop: () => clearInterval(timer),
+  };
+}
 
 /** Tabs with arrow-key support. `tabs` is [{ id, label, render }]. */
 export function tabList(name, tabs, selected, onselect) {

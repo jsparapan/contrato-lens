@@ -6,7 +6,7 @@ how to run a step: `run_sync` calls the API directly, `batch.run_batch` uses bat
 
 from __future__ import annotations
 
-from collections.abc import Generator, Sequence
+from collections.abc import Callable, Generator, Sequence
 from typing import Any
 
 from contrato_lens.analysis import prompts, routing
@@ -162,11 +162,17 @@ def analyse(
     return report
 
 
-def run_sync(analysis: Analysis, client: LLMClient) -> Report:
+def run_sync(
+    analysis: Analysis,
+    client: LLMClient,
+    on_call: Callable[[str, int], None] = lambda purpose, attempt: None,
+) -> Report:
+    """`on_call` hears the step and the attempt before each model call."""
     try:
         step = next(analysis)
         while True:
             while step.pending:
+                on_call(step.pending.purpose, len(step.attempts) + 1)
                 try:
                     step.feed(client.complete(step.pending))
                 except LLMError as error:

@@ -1,37 +1,72 @@
 // Home: start an analysis from any source, and the list of analysed contracts.
 
-import { $, api, button, el, labelled, moment, plural, post, sourceLine, tabList } from "./dom.js";
+import { $, api, button, el, labelled, moment, plural, post, sourceLine, tabList, waiting } from "./dom.js";
 
+const POLL_MS = 1000;
 let analysing = false;
+let steps = {};
 
-/** Every source ends here: one request, one report. */
+/** Every source ends here: one request, one report. `request` receives the progress header. */
 async function analyse(request) {
   if (analysing) return;
   analysing = true;
-  $("intake").inert = true;
-  say("Analisando o contrato. Com o modelo real, pode levar alguns minutos.");
+  const id = crypto.randomUUID();
+  $("intake").hidden = true;
+  say("");
+  const stop = showProgress(id);
   try {
-    const view = await request();
+    const view = await request({ "X-Progress-Id": id });
     location.hash = `#/contratos/${view.id}`;
   } catch (error) {
-    say(error.message, true);
+    say(error.message);
   } finally {
     analysing = false;
-    if ($("intake")) $("intake").inert = false;
+    stop();
+    if ($("intake")) $("intake").hidden = false;
   }
 }
 
-function say(text, isError = false) {
-  const message = $("intake-message");
-  if (!message) return;
-  message.textContent = text;
-  message.className = isError ? "error" : "meta";
+/** Current step and elapsed time, at the top of the page. Returns how to end it. */
+function showProgress(id) {
+  const names = Object.keys(steps);
+  const wait = waiting("Lendo o contrato.");
+  const items = names.map((name) => el("li", {}, steps[name]));
+  const box = $("progress");
+  box.replaceChildren(
+    el("h2", {}, "Analisando"), wait.node, el("ol", { class: "steps" }, items),
+    el("p", { class: "meta" }, "Pode levar alguns minutos. O resultado abre sozinho quando terminar."));
+  box.hidden = false;
+  scrollTo(0, 0);
+
+  let asking = false;
+  const timer = setInterval(async () => {
+    if (asking) return;
+    asking = true;
+    const now = await api(`/api/progress/${id}`).catch(() => null);
+    asking = false;
+    const current = names.indexOf(now?.step);
+    if (current < 0) return;
+    const again = now.attempt > 1 ? `, resposta ${now.attempt}: a anterior tinha erros` : "";
+    wait.say(`Etapa ${current + 1} de ${names.length}: ${steps[now.step]}${again}.`);
+    items.forEach((item, i) => {
+      item.className = i < current ? "done" : i === current ? "current" : "";
+    });
+  }, POLL_MS);
+  return () => {
+    clearInterval(timer);
+    wait.stop();
+    box.hidden = true;
+  };
+}
+
+function say(text) {
+  if ($("intake-message")) $("intake-message").textContent = text;
 }
 
 const samples = (config) => el("ul", { class: "choices" }, config.samples.map((sample) =>
   el("li", {}, el("button", {
     type: "button", class: "choice",
-    onclick: () => analyse(() => post("/api/contracts/sample", { name: sample.name })),
+    onclick: () => analyse((headers) => post("/api/contracts/sample", { name: sample.name }, headers)),
   }, el("strong", {}, sample.title), el("span", {}, sample.summary)))));
 
 function upload() {
@@ -42,7 +77,7 @@ function upload() {
       event.preventDefault();
       const body = new FormData();
       body.append("file", file.files[0]);
-      analyse(() => api("/api/contracts/file", { method: "POST", body }));
+      analyse((headers) => api("/api/contracts/file", { method: "POST", body, headers }));
     },
   },
   labelled("Contrato em .pdf com texto, .md ou .txt, até 10 MB", file),
@@ -56,7 +91,8 @@ function paste() {
     class: "stack",
     onsubmit: (event) => {
       event.preventDefault();
-      analyse(() => post("/api/contracts/text", { name: name.value, text: text.value }));
+      analyse((headers) =>
+        post("/api/contracts/text", { name: name.value, text: text.value }, headers));
     },
   },
   labelled("Nome do contrato", name), labelled("Texto", text),
@@ -66,22 +102,30 @@ function paste() {
 function publicContracts(config) {
   const first = el("input", { type: "date", required: true });
   const last = el("input", { type: "date", required: true });
-  const results = el("div", { role: "status" });
+  const results = el("div", { class: "stack" });
+  const search = el("button", { type: "submit", class: "primary" }, "Buscar no PNCP");
   const form = el("form", {
     class: "inline",
     onsubmit: async (event) => {
       event.preventDefault();
-      results.replaceChildren(el("p", { class: "meta" }, "Consultando o PNCP."));
+      const wait = waiting("Buscando contratos no PNCP.");
+      search.disabled = true;
+      search.textContent = "Buscando";
+      results.replaceChildren(wait.node,
+        el("p", { class: "meta" }, "O portal do governo às vezes demora. A lista aparece aqui."));
       try {
         const query = new URLSearchParams({ first: first.value, last: last.value });
         results.replaceChildren(...publicResults(config, await api(`/api/pncp?${query}`)));
       } catch (error) {
-        results.replaceChildren(el("p", { class: "error" }, error.message));
+        results.replaceChildren(el("p", { class: "error", role: "alert" }, error.message));
+      } finally {
+        wait.stop();
+        search.disabled = false;
+        search.textContent = "Buscar no PNCP";
       }
     },
   },
-  labelled("Publicados de", first), labelled("até (no máximo 31 dias)", last),
-  el("button", { type: "submit" }, "Buscar no PNCP"));
+  labelled("Publicados de", first), labelled("até (no máximo 31 dias)", last), search);
   return [
     el("p", { class: "meta" }, "Contratos reais do Portal Nacional de Contratações Públicas."),
     form, results,
@@ -90,7 +134,7 @@ function publicContracts(config) {
 
 function publicResults(config, found) {
   return [
-    el("p", {}, `${plural(found.total, "contrato", "contratos")} no período. Mostrando os primeiros ${found.contracts.length}.`),
+    el("p", { role: "status" }, `${plural(found.total, "contrato", "contratos")} no período. Mostrando os primeiros ${found.contracts.length}.`),
     config.simulated
       ? el("p", { class: "note" }, "A demonstração não analisa contratos reais. Inicie sem --demo, com uma credencial, para analisar um destes.")
       : null,
@@ -100,7 +144,7 @@ function publicResults(config, found) {
         el("p", {}, item.objeto_contrato ?? "Objeto não informado."),
         el("p", { class: "meta" }, item.control)),
       config.simulated ? null : button("Analisar", () =>
-        analyse(() => post("/api/contracts/pncp", { control: item.control })))))),
+        analyse((headers) => post("/api/contracts/pncp", { control: item.control }, headers)))))),
     sourceLine(found.provenance),
   ].filter(Boolean);
 }
@@ -122,7 +166,8 @@ function contractTable(items) {
       el("td", {}, moment(item.created_at)))))));
 }
 
-export async function renderHome(root, { config }) {
+export async function renderHome(root, { config, schema }) {
+  steps = schema.steps;
   const contracts = await api("/api/contracts");
   root.className = "home";
   root.replaceChildren(
@@ -131,13 +176,14 @@ export async function renderHome(root, { config }) {
       config.models.length
         ? el("p", { class: "meta" }, `O texto do contrato será enviado a: ${config.models.join(" e ")}.`)
         : null,
+      el("p", { id: "intake-message", class: "error", role: "alert" }),
+      el("div", { id: "progress", class: "card", hidden: true }),
       el("div", { id: "intake", class: "card" }, tabList("source", [
         { id: "sample", label: "Exemplos", render: () => samples(config) },
         { id: "file", label: "Arquivo", render: upload },
         { id: "text", label: "Colar texto", render: paste },
         { id: "pncp", label: "Contratos públicos", render: () => publicContracts(config) },
-      ], config.simulated ? "sample" : "file")),
-      el("p", { id: "intake-message", class: "meta", role: "status" })),
+      ], config.simulated ? "sample" : "file"))),
     el("section", { "aria-labelledby": "list-title" },
       el("h2", { id: "list-title" }, "Contratos analisados"),
       contractTable(contracts)));

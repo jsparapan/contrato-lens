@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from support import CONTROL, Server, make_pdf, pncp_server, recorded
 
 from contrato_lens.config import Settings
+from contrato_lens.llm import LLMRequest, LLMResult
 from contrato_lens.llm.demo import sample_paths
 from contrato_lens.web.app import create_app
 from evals.dataset import load_cases
@@ -52,6 +53,28 @@ def test_every_sample_runs_end_to_end(demo: TestClient, name: str) -> None:
     for finding in body["report"]["findings"]:
         for quote in finding["evidence"]:
             assert body["text"][quote["start"] : quote["end"]] == quote["text"]
+
+
+def test_page_can_follow_its_own_analysis(settings: Settings) -> None:
+    seen: list[dict[str, Any]] = []
+
+    class Watched(ScriptedClient):
+        def complete(self, request: LLMRequest) -> LLMResult:
+            seen.append(web.get("/api/progress/pagina-1").json())
+            return super().complete(request)
+
+    broken = extraction(penalty={"evidence": ["multa inventada de 30%"], "percent": 30})
+    web = http(settings, Watched(extraction=[broken, extraction()]))
+    body = {"name": "x", "text": CONTRACT}
+    response = web.post("/api/contracts/text", json=body, headers={"X-Progress-Id": "pagina-1"})
+    assert response.status_code == 201
+    assert [(s["step"], s["attempt"]) for s in seen] == [
+        ("extraction", 1),
+        ("extraction", 2),
+        ("analysis", 1),
+        ("review", 1),
+    ]
+    assert web.get("/api/progress/pagina-1").json()["step"] is None, "nothing is kept afterwards"
 
 
 def test_injection_sample_queues_every_field(demo: TestClient) -> None:

@@ -10,6 +10,21 @@ Um modelo de linguagem lê contratos depressa, mas pode inventar um termo ou err
 - **Segundo revisor independente.** Outro modelo, que pode ser de outro fornecedor, contesta as conclusões sem ver o raciocínio do primeiro. Ele nunca altera um valor.
 - **Decisão humana.** Dúvidas, contestações e uma amostra do que foi aceito vão para uma pessoa.
 
+## O que ele extrai e com o que compara
+
+| Tema | O que é extraído | Regra da política de exemplo |
+|---|---|---|
+| Partes | nome, papel e CNPJ/CPF | nenhuma |
+| Vigência | datas, prazo e renovação | não renovar por silêncio |
+| Valor | total, moeda e parcelas | nenhuma |
+| Reajuste | índice e periodicidade | IPCA ou INPC, no mínimo a cada 12 meses |
+| Rescisão | quem pode rescindir e aviso prévio | contratante pode rescindir; aviso de até 60 dias |
+| Multa | percentual e base de cálculo | até 10%, sobre o valor remanescente ou mensal |
+| Foro | Judiciário ou arbitragem, cidade e estado | precisa estar definido |
+| Proteção de dados | papéis definidos e prazo de aviso de incidente | aviso em até 48 horas; uso limitado ao contrato |
+
+A política é **fictícia**: foi escrita para este projeto, sem validação de um advogado, e não reproduz lei nem norma. Ela fica em [`playbook.yaml`](src/contrato_lens/data/playbook.yaml). Para usar a sua, copie o arquivo, ajuste as regras e aponte `CONTRATO_LENS_PLAYBOOK` para a cópia.
+
 ## Demonstração
 
 Requer [uv](https://docs.astral.sh/uv/). Não precisa de chave e não tem custo.
@@ -45,8 +60,8 @@ Fornecedores pagos cobram por uso, e cada contrato exige ao menos três chamadas
 
 | Comando | O que faz |
 |---|---|
-| `web` | Abre a interface |
-| `analisar [arquivo]` | Analisa um PDF com texto, `.md` ou `.txt`. Com `--reajuste`, calcula o reajuste do contrato |
+| `web` | Abre a interface. Só as análises feitas nela ficam gravadas e entram na fila de revisão |
+| `analisar [arquivo]` | Analisa um PDF com texto, `.md` ou `.txt` e mostra o resultado no terminal, sem gravar. Com `--reajuste`, calcula o reajuste do contrato |
 | `analisar --pncp CONTROLE` | Baixa e analisa um contrato público |
 | `lote [pasta]` | Analisa uma pasta inteira |
 | `pncp --desde DATA` | Lista contratos públicos publicados no período |

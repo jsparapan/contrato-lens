@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi import FastAPI, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -44,6 +44,8 @@ _STATUS = {
 }
 # Source errors caused by what the person typed, not by the source.
 _INPUT_CODES = {"invalid_period", "invalid_control"}
+# Chosen by the page, which uses it to ask how its own analysis is going.
+ProgressId = Annotated[str, Header(alias="X-Progress-Id", max_length=64)]
 
 
 class PastedContract(BaseModel):
@@ -67,6 +69,7 @@ def create_app(
     playbook = load_playbook(settings.playbook_path)
     store = Store(settings.store_path)
     http = public or PublicHttp(settings.cache_dir)
+    running: dict[str, dict[str, Any]] = {}
     app = FastAPI(title="contrato-lens", docs_url=None, redoc_url=None)
     # Blocks DNS rebinding against a local server that has no login.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
@@ -89,11 +92,27 @@ def create_app(
             "adjustment": adjustment.suggest(report).model_dump(mode="json"),
         }
 
-    def analyse_and_store(document: Document, source: Provenance | None = None) -> dict[str, Any]:
+    def analyse_and_store(
+        document: Document, progress_id: str, source: Provenance | None = None
+    ) -> dict[str, Any]:
         """The single path every contract takes, whatever its source."""
-        report = run_sync(analyse(document, playbook, settings, simulated=llm.simulated), llm)
+
+        def on_call(step: str, attempt: int) -> None:
+            if progress_id:
+                running[progress_id] = {"step": step, "attempt": attempt}
+
+        try:
+            steps = analyse(document, playbook, settings, simulated=llm.simulated)
+            report = run_sync(steps, llm, on_call)
+        finally:
+            running.pop(progress_id, None)
         report.source = source
         return view(store.add(document, report), document, report)
+
+    @app.get("/api/progress/{progress_id}")
+    def progress(progress_id: str) -> dict[str, Any]:
+        """The current step, or none while the contract is being read or downloaded."""
+        return running.get(progress_id, {"step": None, "attempt": 0})
 
     @app.get("/api/config")
     def config() -> dict[str, Any]:
@@ -126,29 +145,29 @@ def create_app(
         }
 
     @app.post("/api/contracts/text", status_code=201)
-    def from_pasted_text(body: PastedContract) -> dict[str, Any]:
-        return analyse_and_store(from_text(body.name, body.text))
+    def from_pasted_text(body: PastedContract, progress_id: ProgressId = "") -> dict[str, Any]:
+        return analyse_and_store(from_text(body.name, body.text), progress_id)
 
     @app.post("/api/contracts/file", status_code=201)
-    def from_upload(file: UploadFile) -> dict[str, Any]:
+    def from_upload(file: UploadFile, progress_id: ProgressId = "") -> dict[str, Any]:
         data = file.file.read(MAX_UPLOAD_BYTES + 1)
         if len(data) > MAX_UPLOAD_BYTES:
             raise HTTPException(413, "O arquivo passa de 10 MB.")
-        return analyse_and_store(from_bytes(file.filename or "contrato", data))
+        return analyse_and_store(from_bytes(file.filename or "contrato", data), progress_id)
 
     @app.post("/api/contracts/sample", status_code=201)
-    def from_sample(body: SampleChoice) -> dict[str, Any]:
+    def from_sample(body: SampleChoice, progress_id: ProgressId = "") -> dict[str, Any]:
         path = next((p for p in sample_paths() if p.name == body.name), None)
         if path is None:
             raise HTTPException(404, "Exemplo inexistente.")
-        return analyse_and_store(from_bytes(path.name, path.read_bytes()))
+        return analyse_and_store(from_bytes(path.name, path.read_bytes()), progress_id)
 
     @app.post("/api/contracts/pncp", status_code=201)
-    def from_pncp(body: PublicContractChoice) -> dict[str, Any]:
+    def from_pncp(body: PublicContractChoice, progress_id: ProgressId = "") -> dict[str, Any]:
         if llm.simulated:
             raise refuse_real_contract()
         found = pncp.import_contract(http, body.control)
-        return analyse_and_store(found.value, found.provenance)
+        return analyse_and_store(found.value, progress_id, found.provenance)
 
     @app.get("/api/contracts")
     def list_contracts() -> list[dict[str, Any]]:
