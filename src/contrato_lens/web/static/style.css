@@ -70,7 +70,7 @@ fieldset { display: grid; gap: .6rem; border: 1px solid var(--line); border-radi
 /* Cards */
 .card { display: grid; gap: .6rem; padding: 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); min-width: 0; }
 .card > header { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
-#intake { gap: 1rem; padding-top: .5rem; }
+#intake { gap: 1rem; }
 .badge { border: 1px solid currentColor; border-radius: 4px; padding: 0 .4rem; font-size: .8rem; color: var(--muted); }
 .badge.high { color: var(--high); }
 .badge.medium { color: var(--medium); }

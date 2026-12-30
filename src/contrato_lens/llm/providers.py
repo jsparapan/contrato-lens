@@ -7,13 +7,17 @@ Adding a provider that speaks Chat Completions takes one entry here, or none at 
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from urllib.parse import urlsplit
 
 from contrato_lens.llm import ErrorCategory, LLMError
 
 CUSTOM = "custom"
 ANTHROPIC = "anthropic"
+OLLAMA = "ollama"
+# This machine, or the service in docker-compose.yml. The interface says that local models keep
+# the contract here, so no other address is accepted.
+OLLAMA_HOSTS = ("127.0.0.1", "localhost", "ollama")
 
 
 @dataclass(frozen=True)
@@ -24,6 +28,7 @@ class Provider:
     base_url: str
     key_variable: str | None
     tokens_parameter: str = "max_tokens"
+    answer_timeout: float = 600.0
 
     def api_key(self) -> str | None:
         if self.key_variable is None:
@@ -45,7 +50,8 @@ CHAT_COMPLETIONS = {
         Provider(
             "google", "https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY"
         ),
-        Provider("ollama", "http://localhost:11434/v1", None),
+        # Without a graphics card, a single answer can take many minutes.
+        Provider(OLLAMA, "http://127.0.0.1:11434/v1", None, answer_timeout=1800.0),
     )
 }
 NAMES = (*CHAT_COMPLETIONS, ANTHROPIC, CUSTOM)
@@ -73,7 +79,20 @@ def split_model(name: str) -> tuple[str, str]:
     return provider, model
 
 
+def ollama_url() -> str:
+    host = os.environ.get("CONTRATO_LENS_OLLAMA_HOST") or OLLAMA_HOSTS[0]
+    if host not in OLLAMA_HOSTS:
+        raise configuration_error(
+            "invalid_ollama_host",
+            f"CONTRATO_LENS_OLLAMA_HOST aceita {', '.join(OLLAMA_HOSTS)}. Para um servidor em outra "
+            "máquina, use o fornecedor custom, com https.",
+        )
+    return f"http://{host}:11434"
+
+
 def chat_provider(name: str) -> Provider:
+    if name == OLLAMA:
+        return replace(CHAT_COMPLETIONS[name], base_url=f"{ollama_url()}/v1")
     if name != CUSTOM:
         return CHAT_COMPLETIONS[name]
     base_url = os.environ.get("CONTRATO_LENS_BASE_URL", "").rstrip("/")

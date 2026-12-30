@@ -19,7 +19,8 @@ from contrato_lens.config import Settings
 from contrato_lens.llm import LLMError, LLMRequest
 from contrato_lens.llm.chat_completions import ChatCompletionsClient, strict_schema
 from contrato_lens.llm.factory import RoutedClient, create_client
-from contrato_lens.llm.providers import CHAT_COMPLETIONS, chat_provider, split_model
+from contrato_lens.llm.local import installed_models
+from contrato_lens.llm.providers import CHAT_COMPLETIONS, chat_provider, ollama_url, split_model
 
 REQUEST = LLMRequest(
     purpose="extraction",
@@ -181,6 +182,7 @@ def test_schema_is_strict_and_portable() -> None:
         (httpx2.Response(429), "rate_limit", True),
         (httpx2.Response(503), "server_error", True),
         (httpx2.ConnectError("x"), "connection", True),
+        (httpx2.ReadTimeout("x"), "timeout", False),
     ],
 )
 def test_failures_are_structured(build: Build, reply: Any, code: str, retryable: bool) -> None:
@@ -244,6 +246,37 @@ def test_retry_after_is_respected(build: Build) -> None:
     client, _, waits = build(httpx2.Response(429, headers={"retry-after": "7"}), answer())
     client.complete(REQUEST)
     assert waits == [7.0]
+
+
+def test_only_models_that_run_on_this_machine_are_offered_as_local() -> None:
+    models = [
+        {"name": "qwen:8b", "details": {"family": "qwen3"}},
+        {"name": "gemma:cloud"},
+        {"name": "gpt-oss:120b-cloud"},
+        {"name": "outro:latest", "remote_host": "https://ollama.com"},
+        {"name": "nomic-embed-text:latest", "details": {"family": "nomic-bert"}},
+    ]
+    transport = httpx2.MockTransport(lambda _: httpx2.Response(200, json={"models": models}))
+    assert installed_models(transport) == ["ollama/qwen:8b"]
+
+
+@pytest.mark.parametrize("reply", [httpx2.ConnectError("x"), httpx2.Response(500)])
+def test_ollama_is_optional(reply: Any) -> None:
+    def handler(_: httpx2.Request) -> httpx2.Response:
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    assert installed_models(httpx2.MockTransport(handler)) == []
+
+
+def test_local_models_never_point_to_another_machine(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CONTRATO_LENS_OLLAMA_HOST", "ollama")
+    assert chat_provider("ollama").base_url == "http://ollama:11434/v1"
+    monkeypatch.setenv("CONTRATO_LENS_OLLAMA_HOST", "servidor.exemplo.test")
+    with pytest.raises(LLMError) as caught:
+        ollama_url()
+    assert caught.value.code == "invalid_ollama_host"
 
 
 def test_each_step_can_use_a_different_provider() -> None:

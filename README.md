@@ -55,6 +55,20 @@ uv run contrato-lens --modelo openai/UM-MODELO --revisor google/OUTRO-MODELO
 
 Fornecedores pagos cobram por uso, e cada contrato exige ao menos três chamadas. Ao iniciar, o programa mostra quais modelos vão receber os contratos. Chaves em arquivo e demais opções estão em [Configuração](docs/configuracao.md).
 
+### Modelo local
+
+Com o [Ollama](https://ollama.com), o texto do contrato não sai da sua máquina. O campo **Modelo** da tela alterna entre o modelo configurado e os locais. Há duas formas de usar:
+
+- **Com Docker:** sobe a interface e o Ollama, já conectados, e baixa o modelo `qwen3:4b-instruct` na primeira vez.
+
+  ```bash
+  docker compose up
+  ```
+
+- **Sem Docker:** instale o [Ollama](https://ollama.com/download), aumente o contexto nas configurações dele, rode `ollama pull qwen3:4b-instruct` e recarregue a página.
+
+A imagem do Ollama e o modelo exigem ao menos 15 GB livres em disco. Outros modelos, memória e contexto estão em [Configuração](docs/configuracao.md#modelo-local).
+
 ## O que dá para analisar
 
 Na interface, envie um PDF com texto, `.md` ou `.txt`, cole o texto ou busque um contrato real no Portal Nacional de Contratações Públicas. Cada análise fica gravada na sua máquina, com a fila de revisão e o cálculo do reajuste pelos índices do Banco Central (IPCA, IGP-M e INPC). A internet só é consultada quando você pede.

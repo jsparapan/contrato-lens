@@ -43,7 +43,7 @@ class ChatCompletionsClient:
         key = provider.api_key()
         self._client = httpx2.Client(
             transport=transport,
-            timeout=httpx2.Timeout(600.0, connect=10.0),
+            timeout=httpx2.Timeout(provider.answer_timeout, connect=10.0),
             headers={"Authorization": f"Bearer {key}"} if key else {},
         )
 
@@ -102,6 +102,16 @@ class ChatCompletionsClient:
             wait = 2.0**attempt
             try:
                 response = self._client.post(url, json=payload)
+            except httpx2.ReadTimeout as exc:
+                # Asking again would take as long, and may be charged twice.
+                minutes = self._provider.answer_timeout / 60
+                raise LLMError(
+                    ErrorCategory.TRANSIENT,
+                    "timeout",
+                    f"{self._provider.name} não terminou a resposta em {minutes:.0f} minutos. "
+                    "Use um modelo mais rápido ou um contrato menor.",
+                    is_retryable=False,
+                ) from exc
             except httpx2.TransportError as exc:
                 error = LLMError(
                     ErrorCategory.TRANSIENT,

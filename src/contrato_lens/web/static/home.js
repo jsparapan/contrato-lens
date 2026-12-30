@@ -5,6 +5,8 @@ import { $, api, button, el, labelled, moment, plural, post, sourceLine, tabList
 const POLL_MS = 1000;
 let analysing = false;
 let steps = {};
+// Empty means the configured models. Lasts until the page is reloaded.
+let localModel = "";
 
 /** Every source ends here: one request, one report. `request` receives the progress header. */
 async function analyse(request) {
@@ -15,7 +17,7 @@ async function analyse(request) {
   say("");
   const stop = showProgress(id);
   try {
-    const view = await request({ "X-Progress-Id": id });
+    const view = await request({ "X-Progress-Id": id, ...(localModel && { "X-Model": localModel }) });
     location.hash = `#/contratos/${view.id}`;
   } catch (error) {
     say(error.message);
@@ -33,7 +35,7 @@ function showProgress(id) {
   const items = names.map((name) => el("li", {}, steps[name]));
   const box = $("progress");
   box.replaceChildren(
-    el("h2", {}, "Analisando"), wait.node, el("ol", { class: "steps" }, items),
+    el("h2", {}, localModel ? `Analisando com ${localModel}` : "Analisando"), wait.node, el("ol", { class: "steps" }, items),
     el("p", { class: "meta" }, "Pode levar alguns minutos. O resultado abre sozinho quando terminar."));
   box.hidden = false;
   scrollTo(0, 0);
@@ -61,6 +63,33 @@ function showProgress(id) {
 
 function say(text) {
   if ($("intake-message")) $("intake-message").textContent = text;
+}
+
+/** Configured or local model, and where the contract goes with each. */
+function modelPicker(config) {
+  const configured = config.models.join(" e ");
+  const select = el("select", {}, el("option", { value: "" }, `${configured} (configurado)`));
+  const destination = el("p", { class: "meta", role: "status" });
+  const describe = () => {
+    localModel = select.value;
+    destination.textContent = localModel
+      ? "O texto do contrato fica nesta máquina. Contratos longos exigem uma janela de contexto maior no Ollama: veja docs/configuracao.md."
+      : `O texto do contrato será enviado a: ${configured}.`;
+  };
+  select.addEventListener("change", describe);
+  const hint = el("p", { class: "meta" });
+  const wanted = localModel;
+  describe();
+  api("/api/local-models").then((names) => {
+    const others = names.filter((name) => !(config.models.length === 1 && config.models[0] === name));
+    select.append(...others.map((name) => el("option", { value: name }, `${name} (local)`)));
+    if (others.includes(wanted)) select.value = wanted;
+    if (!names.length) {
+      hint.textContent = "Nenhum modelo local encontrado. Para usar um, veja \"Modelo local\" no README e recarregue a página.";
+    }
+    describe();
+  }).catch((error) => { hint.textContent = error.message; });
+  return el("div", { class: "stack" }, labelled("Modelo", select), destination, hint);
 }
 
 const samples = (config) => el("ul", { class: "choices" }, config.samples.map((sample) =>
@@ -173,12 +202,9 @@ export async function renderHome(root, { config, schema }) {
   root.replaceChildren(
     el("section", { "aria-labelledby": "new-title" },
       el("h1", { id: "new-title" }, "Nova análise"),
-      config.models.length
-        ? el("p", { class: "meta" }, `O texto do contrato será enviado a: ${config.models.join(" e ")}.`)
-        : null,
       el("p", { id: "intake-message", class: "error", role: "alert" }),
       el("div", { id: "progress", class: "card", hidden: true }),
-      el("div", { id: "intake", class: "card" }, tabList("source", [
+      el("div", { id: "intake", class: "card" }, config.simulated ? null : modelPicker(config), tabList("source", [
         { id: "sample", label: "Exemplos", render: () => samples(config) },
         { id: "file", label: "Arquivo", render: upload },
         { id: "text", label: "Colar texto", render: paste },

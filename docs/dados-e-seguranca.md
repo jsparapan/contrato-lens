@@ -4,7 +4,7 @@
 
 | Destino | O que é enviado | Quando |
 |---|---|---|
-| Fornecedor de cada modelo | Texto integral do contrato | Em cada análise. Se o segundo revisor for de outro fornecedor, os dois recebem. Com modelos locais do `ollama`, fica na sua máquina |
+| Fornecedor de cada modelo | Texto integral do contrato | Em cada análise. Se o segundo revisor for de outro fornecedor, os dois recebem. Com um modelo local escolhido na tela, fica na sua máquina |
 | Banco Central | Código da série e duas datas | Ao calcular um reajuste |
 | PNCP | Período de busca ou número de controle | Ao listar ou baixar contratos públicos |
 

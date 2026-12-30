@@ -1,0 +1,50 @@
+# docker compose up       interface, Ollama e o download do modelo local
+# docker compose up app   só a interface, com o modelo remoto do arquivo .env
+#
+# Não há login: a porta só abre em 127.0.0.1.
+name: contrato-lens
+
+x-ollama: &ollama
+  image: ollama/ollama:0.40.26
+
+services:
+  app:
+    build: .
+    ports: ["127.0.0.1:8101:8101"]
+    # Opcional: chaves dos fornecedores e demais opções de docs/configuracao.md.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      CONTRATO_LENS_MODEL: ${CONTRATO_LENS_MODEL:-ollama/${CONTRATO_LENS_LOCAL_MODEL:-qwen3:4b-instruct}}
+      CONTRATO_LENS_OLLAMA_HOST: ollama
+      CONTRATO_LENS_DB: /data/contrato_lens.db
+      CONTRATO_LENS_CACHE: /data/cache
+    volumes: ["dados:/data"]
+
+  # Sem porta publicada: só a interface fala com ele.
+  ollama:
+    <<: *ollama
+    environment:
+      OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-16384}
+      OLLAMA_NO_CLOUD: "1"
+    volumes: ["modelos:/root/.ollama"]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Baixa o modelo na primeira vez e termina.
+  modelo:
+    <<: *ollama
+    entrypoint: ["ollama", "pull", "${CONTRATO_LENS_LOCAL_MODEL:-qwen3:4b-instruct}"]
+    environment:
+      OLLAMA_HOST: ollama:11434
+    depends_on:
+      ollama:
+        condition: service_healthy
+
+volumes:
+  dados:
+  modelos:

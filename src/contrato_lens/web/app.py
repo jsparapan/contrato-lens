@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import FastAPI, Header, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -30,6 +32,7 @@ from contrato_lens.errors import AppError, ErrorCategory
 from contrato_lens.llm import LLMClient
 from contrato_lens.llm.demo import refuse_real_contract, sample_catalogue, sample_paths
 from contrato_lens.llm.factory import create_client
+from contrato_lens.llm.local import installed_models
 from contrato_lens.sources import pncp
 from contrato_lens.sources.http import Provenance, PublicHttp
 from contrato_lens.store import Store
@@ -42,10 +45,27 @@ _STATUS = {
     ErrorCategory.BUSINESS: 422,
     ErrorCategory.VALIDATION: 502,
 }
-# Source errors caused by what the person typed, not by the source.
-_INPUT_CODES = {"invalid_period", "invalid_control"}
-# Chosen by the page, which uses it to ask how its own analysis is going.
-ProgressId = Annotated[str, Header(alias="X-Progress-Id", max_length=64)]
+# Errors caused by what the person chose or typed, not by a provider or a source.
+_INPUT_CODES = {"invalid_period", "invalid_control", "unknown_model"}
+
+
+class RunOptions:
+    """Sent by the page as headers, because the body differs by source.
+
+    `progress_id` lets the page ask how its own analysis is going. `model` is a local model; empty
+    means the configured ones.
+    """
+
+    def __init__(
+        self,
+        progress_id: Annotated[str, Header(alias="X-Progress-Id", max_length=64)] = "",
+        model: Annotated[str, Header(alias="X-Model", max_length=200)] = "",
+    ) -> None:
+        self.progress_id = progress_id
+        self.model = model
+
+
+Options = Annotated[RunOptions, Depends()]
 
 
 class PastedContract(BaseModel):
@@ -62,7 +82,10 @@ class PublicContractChoice(BaseModel):
 
 
 def create_app(
-    settings: Settings, client: LLMClient | None = None, public: PublicHttp | None = None
+    settings: Settings,
+    client: LLMClient | None = None,
+    public: PublicHttp | None = None,
+    local_models: Callable[[], list[str]] = installed_models,
 ) -> FastAPI:
     # Built eagerly so that a missing credential or bad playbook stops the server at startup.
     llm = client or create_client(settings)
@@ -92,18 +115,35 @@ def create_app(
             "adjustment": adjustment.suggest(report).model_dump(mode="json"),
         }
 
+    def choose(model: str) -> tuple[Settings, LLMClient]:
+        """A local model takes both roles, so that the contract does not leave the machine."""
+        if not model:
+            return settings, llm
+        if llm.simulated or model not in local_models():
+            raise AppError(
+                ErrorCategory.VALIDATION,
+                "unknown_model",
+                f"O modelo local {model} não está disponível. Confira se o Ollama está aberto.",
+                is_retryable=False,
+            )
+        # The effort was set for the configured provider.
+        chosen = replace(settings, model=model, review_model=model, effort="", review_effort="")
+        return chosen, create_client(chosen)
+
     def analyse_and_store(
-        document: Document, progress_id: str, source: Provenance | None = None
+        document: Document, options: RunOptions, source: Provenance | None = None
     ) -> dict[str, Any]:
         """The single path every contract takes, whatever its source."""
+        progress_id = options.progress_id
+        chosen, model = choose(options.model)
 
         def on_call(step: str, attempt: int) -> None:
             if progress_id:
                 running[progress_id] = {"step": step, "attempt": attempt}
 
         try:
-            steps = analyse(document, playbook, settings, simulated=llm.simulated)
-            report = run_sync(steps, llm, on_call)
+            steps = analyse(document, playbook, chosen, simulated=model.simulated)
+            report = run_sync(steps, model, on_call)
         finally:
             running.pop(progress_id, None)
         report.source = source
@@ -125,6 +165,10 @@ def create_app(
             "samples": sample_catalogue(),
         }
 
+    @app.get("/api/local-models")
+    def list_local_models() -> list[str]:
+        return [] if llm.simulated else local_models()
+
     @app.get("/api/schema")
     def schema() -> dict[str, Any]:
         """Types and labels, so that the correction form and the UI never drift from the code."""
@@ -145,29 +189,29 @@ def create_app(
         }
 
     @app.post("/api/contracts/text", status_code=201)
-    def from_pasted_text(body: PastedContract, progress_id: ProgressId = "") -> dict[str, Any]:
-        return analyse_and_store(from_text(body.name, body.text), progress_id)
+    def from_pasted_text(body: PastedContract, options: Options) -> dict[str, Any]:
+        return analyse_and_store(from_text(body.name, body.text), options)
 
     @app.post("/api/contracts/file", status_code=201)
-    def from_upload(file: UploadFile, progress_id: ProgressId = "") -> dict[str, Any]:
+    def from_upload(file: UploadFile, options: Options) -> dict[str, Any]:
         data = file.file.read(MAX_UPLOAD_BYTES + 1)
         if len(data) > MAX_UPLOAD_BYTES:
             raise HTTPException(413, "O arquivo passa de 10 MB.")
-        return analyse_and_store(from_bytes(file.filename or "contrato", data), progress_id)
+        return analyse_and_store(from_bytes(file.filename or "contrato", data), options)
 
     @app.post("/api/contracts/sample", status_code=201)
-    def from_sample(body: SampleChoice, progress_id: ProgressId = "") -> dict[str, Any]:
+    def from_sample(body: SampleChoice, options: Options) -> dict[str, Any]:
         path = next((p for p in sample_paths() if p.name == body.name), None)
         if path is None:
             raise HTTPException(404, "Exemplo inexistente.")
-        return analyse_and_store(from_bytes(path.name, path.read_bytes()), progress_id)
+        return analyse_and_store(from_bytes(path.name, path.read_bytes()), options)
 
     @app.post("/api/contracts/pncp", status_code=201)
-    def from_pncp(body: PublicContractChoice, progress_id: ProgressId = "") -> dict[str, Any]:
+    def from_pncp(body: PublicContractChoice, options: Options) -> dict[str, Any]:
         if llm.simulated:
             raise refuse_real_contract()
         found = pncp.import_contract(http, body.control)
-        return analyse_and_store(found.value, progress_id, found.provenance)
+        return analyse_and_store(found.value, options, found.provenance)
 
     @app.get("/api/contracts")
     def list_contracts() -> list[dict[str, Any]]:

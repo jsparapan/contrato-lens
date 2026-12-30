@@ -1,14 +1,11 @@
-# docker build -t contrato-lens .
-# docker run --rm -e CONTRATO_LENS_DEMO=1 -p 127.0.0.1:8101:8101 -v contrato-lens:/data contrato-lens
-# There is no authentication: publish the port on 127.0.0.1 only.
+# The interface only. docker-compose.yml runs it together with Ollama.
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
 
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY src ./src
-# For the optional native adapter: --build-arg EXTRAS='--extra anthropic'
-ARG EXTRAS=
-RUN uv sync --locked --no-dev $EXTRAS
+# Every provider's adapter, so that the choice stays with whoever runs it.
+RUN uv sync --locked --no-dev --all-extras --no-cache
 
 RUN useradd --create-home app && mkdir /data && chown app /data
 USER app

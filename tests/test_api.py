@@ -21,8 +21,11 @@ class LiveScriptedClient(ScriptedClient):
     simulated = False
 
 
-def http(settings: Settings, client: Any = None, public: Any = None) -> TestClient:
-    return TestClient(create_app(settings, client, public), base_url="http://127.0.0.1")
+def http(
+    settings: Settings, client: Any = None, public: Any = None, local: tuple[str, ...] = ()
+) -> TestClient:
+    app = create_app(settings, client, public, lambda: list(local))
+    return TestClient(app, base_url="http://127.0.0.1")
 
 
 @pytest.fixture
@@ -181,6 +184,28 @@ def test_every_model_that_receives_the_contract_is_named(settings: Settings) -> 
     real = http(replace(settings, demo=False), LiveScriptedClient())
     assert real.get("/api/config").json()["models"] == ["openai/modelo-a", "ollama/modelo-b"]
     assert http(settings).get("/api/config").json()["models"] == []
+
+
+def test_local_model_chosen_on_the_page_takes_both_roles(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    remote, local = LiveScriptedClient(), LiveScriptedClient()
+    monkeypatch.setattr("contrato_lens.web.app.create_client", lambda _: local)
+    web = http(replace(settings, demo=False, effort="high"), remote, local=("ollama/qwen:8b",))
+    assert web.get("/api/local-models").json() == ["ollama/qwen:8b"]
+    body = {"name": "x", "text": CONTRACT}
+    headers = {"X-Model": "ollama/qwen:8b"}
+    assert web.post("/api/contracts/text", json=body, headers=headers).status_code == 201
+    assert not remote.requests, "nothing may reach the configured provider"
+    assert {(r.model, r.effort) for r in local.requests} == {("ollama/qwen:8b", "")}
+
+    headers = {"X-Model": "openai/outro"}
+    refused = web.post("/api/contracts/text", json=body, headers=headers)
+    assert refused.status_code == 422 and refused.json()["code"] == "unknown_model"
+    assert not remote.requests
+
+    assert web.post("/api/contracts/text", json=body).status_code == 201
+    assert {r.model for r in remote.requests} == {"openai/modelo-a", "ollama/modelo-b"}
 
 
 def test_sample_catalogue_explains_every_sample(demo: TestClient) -> None:
