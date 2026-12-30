@@ -14,4 +14,4 @@ RUN useradd --create-home app && mkdir /data && chown app /data
 USER app
 ENV CONTRATO_LENS_DB=/data/contrato_lens.db CONTRATO_LENS_CACHE=/data/cache PATH="/app/.venv/bin:$PATH"
 EXPOSE 8101
-CMD ["contrato-lens", "web", "--host", "0.0.0.0"]
+CMD ["contrato-lens", "--host", "0.0.0.0"]

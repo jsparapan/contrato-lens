@@ -16,9 +16,9 @@ from conftest import ScriptedClient
 import contrato_lens
 from contrato_lens.analysis.schema import ContractExtraction
 from contrato_lens.config import Settings
-from contrato_lens.llm import ErrorCategory, LLMError, LLMRequest, LLMResult
+from contrato_lens.llm import LLMError, LLMRequest
 from contrato_lens.llm.chat_completions import ChatCompletionsClient, strict_schema
-from contrato_lens.llm.factory import ParallelBatchClient, RoutedClient, create_client
+from contrato_lens.llm.factory import RoutedClient, create_client
 from contrato_lens.llm.providers import CHAT_COMPLETIONS, chat_provider, split_model
 
 REQUEST = LLMRequest(
@@ -253,21 +253,3 @@ def test_each_step_can_use_a_different_provider() -> None:
     router.complete(replace(REQUEST, model="ollama/b"))
     assert [r.model for r in first.requests] == ["openai/a"]
     assert [r.model for r in second.requests] == ["ollama/b"]
-
-
-def test_parallel_batches_keep_errors_apart() -> None:
-    broken = LLMError(ErrorCategory.BUSINESS, "refusal", "não", is_retryable=False)
-
-    class Client:
-        simulated = False
-
-        def complete(self, request: LLMRequest) -> LLMResult:
-            if request.system == "falha":
-                raise broken
-            return LLMResult(text=request.system, content=request.system, model="m")
-
-    batches = ParallelBatchClient(Client())
-    batch_id = batches.submit({"a": REQUEST, "b": replace(REQUEST, system="falha")})
-    results = dict(batches.results(batch_id))
-    assert results["b"] is broken and results["a"].text == "regras"
-    assert not batches.resumable

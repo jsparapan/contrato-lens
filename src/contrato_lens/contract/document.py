@@ -76,7 +76,7 @@ class Document:
 
     @cached_property
     def doc_id(self) -> str:
-        """Stable and valid as an item id in batch APIs ([a-zA-Z0-9_-]{1,64})."""
+        """The same name and text always give the same id."""
         ascii_name = unicodedata.normalize("NFKD", PurePath(self.name).stem)
         slug = re.sub(r"[^a-zA-Z0-9]+", "-", ascii_name.encode("ascii", "ignore").decode())
         digest = hashlib.sha256(f"{self.name}\0{self.text}".encode()).hexdigest()[:12]

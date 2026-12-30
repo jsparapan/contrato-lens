@@ -31,7 +31,7 @@ Requer [uv](https://docs.astral.sh/uv/). Não precisa de chave e não tem custo.
 
 ```bash
 uv sync
-uv run contrato-lens web --demo
+uv run contrato-lens --demo
 ```
 
 Abra http://127.0.0.1:8101 e escolha um exemplo. As respostas do modelo são simuladas para quatro contratos fictícios; validação, política e fila de revisão são o código real.
@@ -49,25 +49,15 @@ O modelo é indicado como `FORNECEDOR/MODELO`. Nenhum fornecedor é padrão.
 | `custom` | qualquer servidor compatível com Chat Completions, por `CONTRATO_LENS_BASE_URL` |
 
 ```bash
-uv run contrato-lens analisar contrato.pdf --modelo openai/NOME-DO-MODELO
-uv run contrato-lens web --modelo ollama/NOME-DO-MODELO
-uv run contrato-lens analisar contrato.pdf --modelo openai/UM-MODELO --revisor google/OUTRO-MODELO
+uv run contrato-lens --modelo openai/NOME-DO-MODELO
+uv run contrato-lens --modelo openai/UM-MODELO --revisor google/OUTRO-MODELO
 ```
 
-Fornecedores pagos cobram por uso, e cada contrato exige ao menos três chamadas. Antes de enviar o texto, o programa mostra quais modelos vão recebê-lo. Chaves em arquivo e demais opções estão em [Configuração](docs/configuracao.md).
+Fornecedores pagos cobram por uso, e cada contrato exige ao menos três chamadas. Ao iniciar, o programa mostra quais modelos vão receber os contratos. Chaves em arquivo e demais opções estão em [Configuração](docs/configuracao.md).
 
-## Comandos
+## O que dá para analisar
 
-| Comando | O que faz |
-|---|---|
-| `web` | Abre a interface. Só as análises feitas nela ficam gravadas e entram na fila de revisão |
-| `analisar [arquivo]` | Analisa um PDF com texto, `.md` ou `.txt` e mostra o resultado no terminal, sem gravar. Com `--reajuste`, calcula o reajuste do contrato |
-| `analisar --pncp CONTROLE` | Baixa e analisa um contrato público |
-| `lote [pasta]` | Analisa uma pasta inteira |
-| `pncp --desde DATA` | Lista contratos públicos publicados no período |
-| `reajuste INDICE VALOR INICIO FIM` | Calcula um reajuste avulso |
-
-Os contratos públicos vêm do Portal Nacional de Contratações Públicas e os índices (IPCA, IGP-M e INPC), do Banco Central. A internet só é consultada quando você pede uma dessas ações.
+Na interface, envie um PDF com texto, `.md` ou `.txt`, cole o texto ou busque um contrato real no Portal Nacional de Contratações Públicas. Cada análise fica gravada na sua máquina, com a fila de revisão e o cálculo do reajuste pelos índices do Banco Central (IPCA, IGP-M e INPC). A internet só é consultada quando você pede.
 
 ## Como funciona
 

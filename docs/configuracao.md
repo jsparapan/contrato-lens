@@ -28,10 +28,10 @@ OPENAI_API_KEY=<SUA_CHAVE>
 ```
 
 ```bash
-uv run --env-file .env contrato-lens analisar
+uv run --env-file .env contrato-lens
 ```
 
-Use a variável do fornecedor escolhido, listada no [README](../README.md#com-o-seu-modelo). Sem arquivo, `analisar` usa um contrato de exemplo.
+Use a variável do fornecedor escolhido, listada no [README](../README.md#com-o-seu-modelo).
 
 ## Outro fornecedor
 
@@ -48,7 +48,3 @@ O endereço precisa ser `https`, ou `http` na própria máquina: um contrato nã
 O suporte a esquema JSON varia de modelo para modelo. Se o fornecedor recusar o pedido, use `CONTRATO_LENS_JSON_MODE=object`: o esquema vai no texto do prompt. Se ainda recusar, use `text`. Em todos os casos a resposta é validada de novo pelo programa. O adaptador `anthropic` ignora essa variável: se a API recusar o esquema por ser grande demais, ele passa sozinho para o texto do prompt.
 
 Trocar de modelo muda a qualidade. Os prompts são os mesmos para todos, então repita a [avaliação](avaliacao.md) antes de confiar no resultado.
-
-## Lote
-
-Com `anthropic` nos dois papéis, o lote usa a API de lotes do fornecedor e pode ser retomado se o processo cair. Com os demais, os contratos são analisados em paralelo, por chamadas diretas, sem retomada.

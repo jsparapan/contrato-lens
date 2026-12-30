@@ -3,11 +3,11 @@
 ```text
 src/contrato_lens/
   contract/    texto do contrato: leitura, localização de citações, máscara de dados
-  analysis/    extração, validação, política, segundo revisor, roteamento, relatório, lote
+  analysis/    extração, validação, política, segundo revisor, roteamento, relatório
   llm/         contrato com o modelo, adaptadores de fornecedor, demonstração
   sources/     Banco Central e PNCP, com uma única saída para a internet
   web/         API e interface
-  adjustment.py, store.py, console.py, cli.py
+  adjustment.py, store.py, cli.py
   data/        política, contratos de exemplo e roteiros da demonstração
 ```
 
@@ -22,14 +22,14 @@ Todo contrato segue o mesmo caminho, venha de arquivo, texto colado ou PNCP.
 5. **Segundo revisor.** Recebe conclusões e citações, sem as explicações nem a confiança da primeira leitura. Uma contestação leva o campo a uma pessoa.
 6. **Fila humana.** Cada item mostra por que está ali. A correção passa pela mesma validação, e as regras em código são reavaliadas. As regras lidas pelo modelo mantêm a conclusão anterior.
 
-`analysis/pipeline.py` é um gerador que entrega uma etapa por vez. O mesmo código roda em chamadas diretas e em lote; a política de repetição fica só em `analysis/steps.py`.
+`analysis/pipeline.py` é um gerador que entrega uma etapa por vez e nunca chama um modelo. A interface e a avaliação executam as etapas pelo mesmo caminho. A política de repetição fica só em `analysis/steps.py`.
 
 ## Fornecedores de modelo
 
 A análise conhece apenas `LLMRequest`, `LLMResult` e `LLMError`, definidos em `llm/__init__.py`. Nenhum formato de fornecedor passa desse limite.
 
 - `chat_completions.py` atende qualquer servidor que fale Chat Completions, sobre HTTP e sem SDK.
-- `anthropic_client.py` é opcional. Existe porque a API nativa oferece cache de prompt e lotes que o formato comum não oferece.
+- `anthropic_client.py` é opcional. Existe porque a API nativa oferece cache de prompt e troca automática de modelo em caso de recusa, que o formato comum não oferece.
 - `factory.py` escolhe o adaptador pelo nome do modelo. Cada etapa pode usar um fornecedor diferente.
 
 Um teste percorre o código e falha se outro módulo importar um SDK de fornecedor.

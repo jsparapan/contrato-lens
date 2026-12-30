@@ -1,8 +1,7 @@
-"""The seam between the pipeline and any model provider: two small protocols and their data."""
+"""The seam between the pipeline and any model provider: one small protocol and its data."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -46,18 +45,4 @@ class LLMClient(Protocol):
 
     def complete(self, request: LLMRequest) -> LLMResult:
         """Return a complete answer or raise LLMError."""
-        ...
-
-
-class BatchClient(Protocol):
-    simulated: bool
-    # Whether a batch id is still valid in a later process.
-    resumable: bool
-
-    def submit(self, requests: Mapping[str, LLMRequest]) -> str: ...
-
-    def is_ended(self, batch_id: str) -> bool: ...
-
-    def results(self, batch_id: str) -> Iterator[tuple[str, LLMResult | LLMError]]:
-        """Yield (custom_id, outcome) in any order."""
         ...

@@ -1,7 +1,7 @@
 """Extraction -> playbook -> independent review -> report.
 
-`analyse` is a generator that yields each model step and returns the report. The caller decides
-how to run a step: `run_sync` calls the API directly, `batch.run_batch` uses batches.
+`analyse` is a generator that yields each model step and returns the report. It never calls a
+model: `run_sync` does.
 """
 
 from __future__ import annotations

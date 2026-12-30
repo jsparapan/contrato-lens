@@ -71,7 +71,7 @@ def test_unreadable_files_raise_document_error(name: str, data: bytes) -> None:
         from_bytes(name, data)
 
 
-def test_doc_id_is_a_valid_and_stable_batch_custom_id() -> None:
+def test_doc_id_is_short_ascii_and_stable() -> None:
     doc = from_text("Locação de Galpão nº 7 " + "x" * 80 + ".pdf", "texto")
     assert re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", doc.doc_id)
     assert doc.doc_id == from_text(doc.name, "texto").doc_id

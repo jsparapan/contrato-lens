@@ -1,7 +1,7 @@
-"""Optional native Anthropic adapter: prompt caching, refusal fallbacks and Message Batches.
+"""Optional native Anthropic adapter: prompt caching and refusal fallbacks.
 
 Nothing outside `factory.py` knows this module. The same models also work through Chat Completions,
-without these three features, with `custom/<model>` and Anthropic's compatible endpoint.
+without these two features, with `custom/<model>` and Anthropic's compatible endpoint.
 """
 
 from __future__ import annotations
@@ -9,14 +9,10 @@ from __future__ import annotations
 import json
 import logging
 import re
-from collections.abc import Iterator, Mapping
 from typing import Any
 
 import anthropic
-from anthropic.types import Message
 from anthropic.types.beta import BetaMessage
-from anthropic.types.message_create_params import MessageCreateParamsNonStreaming
-from anthropic.types.messages.batch_create_params import Request
 from pydantic import BaseModel
 
 from contrato_lens.llm import ErrorCategory, LLMError, LLMRequest, LLMResult, Usage
@@ -61,7 +57,7 @@ def _cached(text: str) -> list[dict[str, Any]]:
 
 
 def _params(request: LLMRequest, *, enforce_schema: bool) -> dict[str, Any]:
-    """Shared by both transports. Without enforcement, the prompt asks for the schema."""
+    """Without enforcement, the prompt asks for the schema."""
     # The breakpoint lets a validation retry read the contract from the cache.
     first, *rest = request.messages
     system = request.system if enforce_schema else with_schema(request.system, request.schema)
@@ -93,7 +89,7 @@ def _answer_text(content: list[dict[str, Any]]) -> str:
     return whole
 
 
-def _to_result(message: Message | BetaMessage) -> LLMResult:
+def _to_result(message: BetaMessage) -> LLMResult:
     if message.stop_reason != "end_turn":
         reason = str(message.stop_reason)
         # tool_use cannot happen (no tools are declared); like any unknown reason, it is a bug.
@@ -149,7 +145,7 @@ def _translate(exc: anthropic.APIError) -> LLMError:
             return LLMError(
                 ErrorCategory.TRANSIENT,
                 "rate_limit",
-                "Limite de uso atingido. Tente mais tarde ou use o modo em lote.",
+                "Limite de uso atingido. Tente mais tarde.",
                 is_retryable=True,
             )
         case anthropic.APIStatusError() if exc.status_code >= 500:
@@ -207,61 +203,3 @@ class AnthropicClient:
             raise _translate(exc) from exc
         logger.info("purpose=%s request_id=%s", request.purpose, stream.request_id)
         return _to_result(message)
-
-
-class AnthropicBatchClient:
-    simulated = False
-    resumable = True
-
-    def __init__(self, sdk: anthropic.Anthropic) -> None:
-        self._sdk = sdk
-
-    def submit(self, requests: Mapping[str, LLMRequest]) -> str:
-        # Batches reject `fallbacks`, so a refusal here surfaces as a per-item error. A schema the
-        # API cannot compile would too, only after the wait, so the prompt always carries it.
-        items = [
-            Request(
-                custom_id=custom_id,
-                params=MessageCreateParamsNonStreaming(**_params(request, enforce_schema=False)),
-            )
-            for custom_id, request in requests.items()
-        ]
-        try:
-            return self._sdk.messages.batches.create(requests=items).id
-        except anthropic.APIError as exc:
-            raise _translate(exc) from exc
-
-    def is_ended(self, batch_id: str) -> bool:
-        try:
-            return self._sdk.messages.batches.retrieve(batch_id).processing_status == "ended"
-        except anthropic.APIError as exc:
-            raise _translate(exc) from exc
-
-    def results(self, batch_id: str) -> Iterator[tuple[str, LLMResult | LLMError]]:
-        try:
-            for item in self._sdk.messages.batches.results(batch_id):
-                yield item.custom_id, _batch_outcome(item.result)
-        except anthropic.APIError as exc:
-            raise _translate(exc) from exc
-
-
-def _batch_outcome(result: Any) -> LLMResult | LLMError:
-    if result.type == "succeeded":
-        try:
-            return _to_result(result.message)
-        except LLMError as error:
-            return error
-    if result.type == "errored" and result.error.error.type == "invalid_request_error":
-        return LLMError(
-            ErrorCategory.VALIDATION,
-            "bad_request",
-            f"Pedido inválido no lote ({result.error.request_id}). Reenviar igual não resolve.",
-            is_retryable=False,
-        )
-    # errored on the server, canceled or expired: the same request may succeed next time.
-    return LLMError(
-        ErrorCategory.TRANSIENT,
-        f"batch_{result.type}",
-        f"Item do lote terminou como {result.type}.",
-        is_retryable=True,
-    )

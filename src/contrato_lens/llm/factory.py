@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Mapping
 from types import ModuleType
 
 from contrato_lens.config import Settings
-from contrato_lens.llm import BatchClient, LLMClient, LLMError, LLMRequest, LLMResult
+from contrato_lens.llm import LLMClient, LLMRequest, LLMResult
 from contrato_lens.llm.chat_completions import ChatCompletionsClient
-from contrato_lens.llm.demo import DemoBatchClient, DemoClient
+from contrato_lens.llm.demo import DemoClient
 from contrato_lens.llm.providers import (
     ANTHROPIC,
     chat_provider,
@@ -17,7 +16,6 @@ from contrato_lens.llm.providers import (
     split_model,
 )
 
-MAX_PARALLEL_REQUESTS = 4
 JSON_MODES = ("schema", "object", "text")
 
 
@@ -31,35 +29,6 @@ class RoutedClient:
 
     def complete(self, request: LLMRequest) -> LLMResult:
         return self._clients[split_model(request.model)[0]].complete(request)
-
-
-class ParallelBatchClient:
-    """Batches for any provider: direct calls in parallel, without a batch discount or resume."""
-
-    resumable = False
-
-    def __init__(self, client: LLMClient) -> None:
-        self._client = client
-        self.simulated = client.simulated
-        self._batches: list[dict[str, LLMResult | LLMError]] = []
-
-    def _outcome(self, request: LLMRequest) -> LLMResult | LLMError:
-        try:
-            return self._client.complete(request)
-        except LLMError as error:
-            return error
-
-    def submit(self, requests: Mapping[str, LLMRequest]) -> str:
-        with ThreadPoolExecutor(MAX_PARALLEL_REQUESTS) as pool:
-            outcomes = list(pool.map(self._outcome, requests.values()))
-        self._batches.append(dict(zip(requests, outcomes, strict=True)))
-        return f"paralelo-{len(self._batches)}"
-
-    def is_ended(self, batch_id: str) -> bool:
-        return True
-
-    def results(self, batch_id: str) -> Iterator[tuple[str, LLMResult | LLMError]]:
-        yield from self._batches[int(batch_id.rsplit("-", 1)[1]) - 1].items()
 
 
 def _providers(settings: Settings) -> set[str]:
@@ -91,13 +60,3 @@ def create_client(settings: Settings) -> LLMClient:
     if settings.demo:
         return DemoClient()
     return RoutedClient({name: _create(name, settings) for name in _providers(settings)})
-
-
-def create_batch_client(settings: Settings) -> BatchClient:
-    """The provider's own batch API when there is an adapter for it, parallel calls otherwise."""
-    if settings.demo:
-        return DemoBatchClient()
-    if _providers(settings) == {ANTHROPIC}:
-        adapter = _anthropic_adapter()
-        return adapter.AnthropicBatchClient(adapter.create_sdk_client())
-    return ParallelBatchClient(create_client(settings))

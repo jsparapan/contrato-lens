@@ -20,8 +20,7 @@ jobs:
       - run: uv run ruff check
       - run: uv run ruff format --check
       - run: uv run pytest
-      - run: uv run python -m evals.run
-      - run: uv run contrato-lens lote --demo
       # The core and every other provider must work without a vendor SDK.
       - run: uv sync --locked --no-dev
-      - run: uv run --no-sync contrato-lens analisar --demo
+      - run: uv run --no-sync python -m evals.run
+      - run: uv run --no-sync contrato-lens --help

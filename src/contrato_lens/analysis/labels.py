@@ -1,4 +1,4 @@
-"""Portuguese labels for internal codes. The terminal and the web interface both read them here."""
+"""Portuguese labels for internal codes. The web interface reads them here."""
 
 from __future__ import annotations
 
@@ -17,7 +17,3 @@ OUTCOMES = {
     "error:refusal": "recusada pelo modelo",
 }
 OTHER_FAILURE = "falhou no fornecedor do modelo"
-
-
-def outcome(code: str) -> str:
-    return OUTCOMES.get(code, OTHER_FAILURE)

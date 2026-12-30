@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -103,39 +102,3 @@ class DemoClient:
             ],
             "missed": script.get("missed", []),
         }
-
-
-class DemoBatchClient:
-    """In-memory batches: results out of order, and scripted expiry of an item's first try."""
-
-    simulated = True
-    resumable = False
-
-    def __init__(self) -> None:
-        self._client = DemoClient()
-        self._batches: list[dict[str, LLMResult | LLMError]] = []
-
-    def submit(self, requests: Mapping[str, LLMRequest]) -> str:
-        first = not self._batches
-        outcomes: dict[str, LLMResult | LLMError] = {}
-        for custom_id, request in requests.items():
-            if first and custom_id.startswith("parceria-ambigua"):
-                outcomes[custom_id] = LLMError(
-                    ErrorCategory.TRANSIENT,
-                    "batch_expired",
-                    "Expirou (simulado).",
-                    is_retryable=True,
-                )
-                continue
-            try:
-                outcomes[custom_id] = self._client.complete(request)
-            except LLMError as error:
-                outcomes[custom_id] = error
-        self._batches.append(outcomes)
-        return f"lote-simulado-{len(self._batches)}"
-
-    def is_ended(self, batch_id: str) -> bool:
-        return True
-
-    def results(self, batch_id: str) -> Iterator[tuple[str, LLMResult | LLMError]]:
-        yield from reversed(list(self._batches[int(batch_id.rsplit("-", 1)[1]) - 1].items()))

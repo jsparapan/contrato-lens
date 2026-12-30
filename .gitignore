@@ -17,6 +17,4 @@ credentials*
 *.db
 .cache/
 *.db-*
-*.journal.json
-relatorios/
 .claude/settings.local.json

@@ -11,8 +11,8 @@ import httpx2
 import pytest
 from pydantic import BaseModel
 
-from contrato_lens.llm import ErrorCategory, LLMError, LLMRequest, LLMResult
-from contrato_lens.llm.anthropic_client import FALLBACK_BETA, AnthropicBatchClient, AnthropicClient
+from contrato_lens.llm import ErrorCategory, LLMError, LLMRequest
+from contrato_lens.llm.anthropic_client import FALLBACK_BETA, AnthropicClient
 
 THINKING = {"type": "thinking", "thinking": "", "signature": "assinatura"}
 
@@ -184,66 +184,3 @@ def test_connection_error_is_transient() -> None:
     with pytest.raises(LLMError) as caught:
         AnthropicClient(sdk(handler)).complete(REQUEST)
     assert caught.value.code == "connection"
-
-
-def batch_body(status: str) -> dict[str, Any]:
-    return {
-        "id": "msgbatch_1",
-        "type": "message_batch",
-        "processing_status": status,
-        "request_counts": {
-            "processing": 0, "succeeded": 1, "errored": 2, "canceled": 0, "expired": 1,
-        },
-        "ended_at": None,
-        "created_at": "2027-01-01T00:00:00Z",
-        "expires_at": "2027-01-02T00:00:00Z",
-        "archived_at": None,
-        "cancel_initiated_at": None,
-        "results_url": "https://api.anthropic.com/v1/messages/batches/msgbatch_1/results",
-    }  # fmt: skip
-
-
-def errored(kind: str) -> dict[str, Any]:
-    error = {"type": "error", "error": {"type": kind, "message": "x"}, "request_id": "req_1"}
-    return {"type": "errored", "error": error}
-
-
-def test_batch_submit_poll_and_results_by_custom_id() -> None:
-    created: list[dict[str, Any]] = []
-    rows = [
-        {"custom_id": "d", "result": {"type": "expired"}},
-        {"custom_id": "c", "result": errored("invalid_request_error")},
-        {"custom_id": "b", "result": errored("api_error")},
-        {
-            "custom_id": "a",
-            "result": {"type": "succeeded", "message": message([THINKING, text('{"ok": true}')])},
-        },
-        {
-            "custom_id": "e",
-            "result": {"type": "succeeded", "message": message([], "refusal")},
-        },
-    ]
-
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        if request.method == "POST":
-            created.append(json.loads(request.content))
-            return httpx2.Response(200, json=batch_body("in_progress"))
-        if request.url.path.endswith("/results"):
-            return httpx2.Response(200, text="\n".join(json.dumps(r) for r in rows))
-        return httpx2.Response(200, json=batch_body("ended"))
-
-    client = AnthropicBatchClient(sdk(handler))
-    batch_id = client.submit({"a": REQUEST, "b": REQUEST})
-    assert client.is_ended(batch_id)
-    [body] = created
-    assert [r["custom_id"] for r in body["requests"]] == ["a", "b"]
-    params = body["requests"][0]["params"]
-    assert params["output_config"] == {"effort": "medium"}
-    assert '"ok"' in params["system"][0]["text"]
-    # Batches reject these.
-    assert not {"fallbacks", "betas", "stream"} & set(params)
-
-    results = dict(client.results(batch_id))
-    assert isinstance(results["a"], LLMResult) and results["a"].content[0] == THINKING
-    retryable = {k: v.is_retryable for k, v in results.items() if isinstance(v, LLMError)}
-    assert retryable == {"b": True, "c": False, "d": True, "e": False}

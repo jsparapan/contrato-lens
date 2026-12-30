@@ -7,7 +7,7 @@ Contract triage: the model extracts, code verifies, people decide. Code in Engli
 - `uv run pytest` (no network). `uv run pytest -m network` calls the real public sources.
 - `uv run ruff check` and `uv run ruff format`
 - `uv run python -m evals.run` (offline). `--live` costs money: only when the user asks.
-- `uv run contrato-lens web --demo` (port 8101)
+- `uv run contrato-lens --demo` opens the interface (port 8101)
 
 ## Invariants
 
@@ -17,6 +17,7 @@ Providers
 - Demo mode is always labelled, never a silent fallback, and never shares a database with real runs.
 
 Analysis
+- People analyse contracts only in the web interface. Do not add analysis commands.
 - A finding needs a quote located in the source, or an explicit absence note (`report.py`). Never relax `Document.locate` to fuzzy matching.
 - Absence is never retryable. Retries carry only the specific errors, and the retry policy lives only in `steps.py`.
 - `build_claims` must not leak explanations, `unclear_reason` or confidence to the second reviewer, who never changes a value.
@@ -31,5 +32,5 @@ Data
 
 ## Map
 
-`analysis/pipeline.py:analyse` is a generator that yields `StepRun`s; `run_sync` and `analysis/batch.py` drive it. See `docs/arquitetura.md`.
+`analysis/pipeline.py:analyse` is a generator that yields `StepRun`s; `run_sync` drives it. See `docs/arquitetura.md`.
 Editing a sample contract requires updating its script in `data/demo/`.

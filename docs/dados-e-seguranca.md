@@ -12,7 +12,7 @@ Dados pessoais de um contrato seu não são mascarados antes do envio ao modelo,
 
 ## O que fica guardado
 
-Contratos, relatórios e decisões ficam em SQLite, **sem criptografia**. O botão de exclusão apaga os três. O diário do lote guarda só hashes e identificadores. Os logs não registram o texto do contrato e mascaram CPF, CNPJ e e-mail.
+Contratos, relatórios e decisões ficam em SQLite, **sem criptografia**. O botão de exclusão apaga os três. Os logs não registram o texto do contrato e mascaram CPF, CNPJ e e-mail.
 
 ## Proteções
 

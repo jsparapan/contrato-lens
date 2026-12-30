@@ -1,7 +1,7 @@
-"""One model step with validation-driven retries, independent of transport.
+"""One model step with validation-driven retries.
 
-A StepRun is a small state machine: read `pending`, send it anywhere (direct call or batch),
-`feed` the outcome back. The retry policy lives here once, for both transports.
+A StepRun is a small state machine: read `pending`, send it to the model, `feed` the outcome
+back. The retry policy lives only here. Transport errors were already retried by the adapter.
 """
 
 from __future__ import annotations
@@ -70,13 +70,13 @@ class StepRun[T: BaseModel]:
     def checked(self) -> Checked:
         return self._best.checked if self._best else Checked()
 
-    def feed(self, outcome: LLMResult | LLMError, *, may_resubmit: bool = False) -> None:
-        """Advance the machine. `may_resubmit` is for batches, where nobody retried for us."""
+    def feed(self, outcome: LLMResult | LLMError) -> None:
+        """Advance the machine."""
         request = self.pending
         assert request is not None, "feed() after the step finished"
         self.pending = None
         if isinstance(outcome, LLMError):
-            self._feed_error(request, outcome, may_resubmit)
+            self._feed_error(request, outcome)
         else:
             self._feed_result(request, outcome)
         last = self.attempts[-1]
@@ -91,7 +91,7 @@ class StepRun[T: BaseModel]:
             last.usage.cache_read_input_tokens,
         )
 
-    def _feed_error(self, request: LLMRequest, error: LLMError, may_resubmit: bool) -> None:
+    def _feed_error(self, request: LLMRequest, error: LLMError) -> None:
         self._log(f"error:{error.code}", [])
         truncated = error.code == "max_tokens"
         if truncated:
@@ -99,11 +99,9 @@ class StepRun[T: BaseModel]:
         elif error.code == "bad_request" and self._truncation:
             # The larger limit was refused. The cut answer is still what went wrong.
             error = self._truncation
-        transient = may_resubmit and error.is_retryable
-        if (truncated or transient) and self._resubmissions < MAX_RESUBMISSIONS:
+        if truncated and self._resubmissions < MAX_RESUBMISSIONS:
             self._resubmissions += 1
-            tokens = min(request.max_tokens * 2, 128_000) if truncated else request.max_tokens
-            self.pending = replace(request, max_tokens=tokens)
+            self.pending = replace(request, max_tokens=min(request.max_tokens * 2, 128_000))
             return
         # A failed retry does not discard an earlier usable answer.
         self.error = None if self._best else error
